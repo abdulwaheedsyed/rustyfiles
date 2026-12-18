@@ -604,8 +604,18 @@ fn open_main_window_in_front_with_start(
     cx: &mut App,
 ) -> Option<rf_win::switcher::activate::Outcome> {
     let (handle, ws) = open_main_window_handle(start, None, bounds, cx)?;
-    let hwnd = handle.update(cx, |_, window, _| look::window::hwnd_of(window)).ok().filter(|h| *h != 0)?;
-    let outcome = rf_win::switcher::activate::activate(&mut rf_win::switcher::activate::Win32Ops, hwnd);
+    let hwnd = handle.update(cx, |_, window, _| look::window::hwnd_of(window)).ok()?;
+    let outcome = if hwnd != 0 {
+        rf_win::switcher::activate::activate(&mut rf_win::switcher::activate::Win32Ops, hwnd)
+    } else if cfg!(windows) {
+        return None;
+    } else {
+        // On Linux a window has no HWND (hwnd_of is 0) and is there all the same: it comes forward the window layer's own way
+        // and counts as made. Answering None told a launch handed over with "open folders from other programs in a new window"
+        // on that it was refused, so the second launch asked six more times (a new window each) and then opened its own.
+        let _ = handle.update(cx, |_, window, _| window.activate_window());
+        rf_win::switcher::activate::Outcome::Done
+    };
     let _ = handle.update(cx, |_, window, _| {
         let ws = ws.clone();
         // Once the first frame draws (and any closing context-menu popup finishes destroying on the
