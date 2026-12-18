@@ -77,7 +77,8 @@ fn open_in_rustyfiles(path: PathBuf) {
         if rf_win::single_instance::send_to(&rf_win::single_instance::instance_name(), &msg) {
             return;
         }
-        let exe = std::env::current_exe().map(|e| e.with_file_name("rustyfiles.exe"));
+        // (no ".exe" outside Windows: on Linux the file is plain "rustyfiles", as `ipc.rs` names directlook, issue 2)
+        let exe = std::env::current_exe().map(|e| e.with_file_name(format!("rustyfiles{}", std::env::consts::EXE_SUFFIX)));
         match exe {
             Ok(exe) if exe.exists() => {
                 if let Err(e) = std::process::Command::new(exe).arg(arg).spawn() {
