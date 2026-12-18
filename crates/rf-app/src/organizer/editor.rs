@@ -104,9 +104,13 @@ impl ActKind {
     }
 
     fn placeholder(self) -> &'static str {
+        // (an example in the shape of the system's own paths: elsewhere than Windows a drive letter means nothing and a `\` is part
+        // of a name, so the template example was one the rule checker refuses there)
         match self {
-            ActKind::MoveTo => t!("Hedef klasör, örneğin D:\\Resimler"),
-            ActKind::MoveToTemplate => t!("Klasör şablonu, örneğin D:\\Resimler\\{year}\\{month}"),
+            ActKind::MoveTo if cfg!(windows) => t!("Hedef klasör, örneğin D:\\Resimler"),
+            ActKind::MoveTo => t!("Hedef klasör, örneğin /home/ali/Resimler"),
+            ActKind::MoveToTemplate if cfg!(windows) => t!("Klasör şablonu, örneğin D:\\Resimler\\{year}\\{month}"),
+            ActKind::MoveToTemplate => t!("Klasör şablonu, örneğin /home/ali/Resimler/{year}/{month}"),
             ActKind::Rename => t!("Yeni ad şablonu, örneğin {year}-{month}-{day} {name}.{ext}"),
             ActKind::Recycle => "",
         }
@@ -946,7 +950,20 @@ impl Render for EditorView {
 #[cfg(test)]
 mod tests {
     // (not `super::*`: the glob of the UI kit above carries its own `test` attribute)
-    use super::{FIELD_COL, Field, UNIT_COL, value_hint};
+    use super::{ActKind, FIELD_COL, Field, UNIT_COL, value_hint};
+
+    /// The destination boxes' examples are paths of the system the app runs on, written so that the rule checker takes them: on
+    /// Linux `D:\Resimler\{year}\{month}` was one name with `\` in it, refused as a bad template.
+    #[test]
+    fn the_destination_examples_are_paths_this_system_takes() {
+        for a in [ActKind::MoveTo, ActKind::MoveToTemplate] {
+            let hint = a.placeholder();
+            // (the path is the last word, in Turkish and in English alike)
+            let path = hint.rsplit(' ').next().unwrap();
+            assert!(std::path::Path::new(path).is_absolute(), "{hint:?}");
+            assert!(rf_core::organize::rule::check_template(path, true).is_ok(), "{hint:?}");
+        }
+    }
 
     /// Each field's example is what is typed for that field: a number for a size and for a number of days, nothing for the kinds
     /// (they are chosen, not typed), words for a name and for extensions.
