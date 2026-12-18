@@ -635,11 +635,12 @@ mod tests {
     #[test]
     fn can_bulk_rename_requires_at_least_two_same_plain_parent_items() {
         assert!(!can_bulk_rename(&[]));
-        assert!(!can_bulk_rename(&[PathBuf::from(r"C:\a\one.txt")]));
-        assert!(can_bulk_rename(&[PathBuf::from(r"C:\a\one.txt"), PathBuf::from(r"C:\a\two.txt")]));
-        assert!(!can_bulk_rename(&[PathBuf::from(r"C:\a\one.txt"), PathBuf::from(r"C:\b\two.txt")]));
+        let p = |s: &str| PathBuf::from(crate::native(s));
+        assert!(!can_bulk_rename(&[p(r"C:\a\one.txt")]));
+        assert!(can_bulk_rename(&[p(r"C:\a\one.txt"), p(r"C:\a\two.txt")]));
+        assert!(!can_bulk_rename(&[p(r"C:\a\one.txt"), p(r"C:\b\two.txt")]));
         assert!(!can_bulk_rename(&[PathBuf::from("ftp://host/a/one.txt"), PathBuf::from("ftp://host/a/two.txt")]));
-        assert!(!can_bulk_rename(&[PathBuf::from(r"C:\a\pack.zip\one.txt"), PathBuf::from(r"C:\a\pack.zip\two.txt")]));
+        assert!(!can_bulk_rename(&[p(r"C:\a\pack.zip\one.txt"), p(r"C:\a\pack.zip\two.txt")]));
     }
 
     #[test]

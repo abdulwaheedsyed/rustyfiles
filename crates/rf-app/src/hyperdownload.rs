@@ -766,19 +766,19 @@ mod tests {
     #[test]
     fn a_plain_browser_exe_counts_only_from_yandex_s_folder() {
         use std::path::Path;
-        assert!(super::in_folder(Path::new(r"C:\Program Files\Yandex\YandexBrowser\Application\browser.exe"), Some("yandex")));
-        assert!(super::in_folder(Path::new(r"C:\Users\a\AppData\Local\Yandex\YandexBrowser\Application\browser.exe"), Some("yandex")));
-        assert!(!super::in_folder(Path::new(r"C:\Program Files\Other\browser.exe"), Some("yandex")), "another program called browser.exe");
-        assert!(super::in_folder(Path::new(r"C:\Program Files\Google\Chrome\Application\chrome.exe"), None));
+        assert!(super::in_folder(Path::new(&crate::native(r"C:\Program Files\Yandex\YandexBrowser\Application\browser.exe")), Some("yandex")));
+        assert!(super::in_folder(Path::new(&crate::native(r"C:\Users\a\AppData\Local\Yandex\YandexBrowser\Application\browser.exe")), Some("yandex")));
+        assert!(!super::in_folder(Path::new(&crate::native(r"C:\Program Files\Other\browser.exe")), Some("yandex")), "another program called browser.exe");
+        assert!(super::in_folder(Path::new(&crate::native(r"C:\Program Files\Google\Chrome\Application\chrome.exe")), None));
     }
 
     #[test]
     fn opera_gx_is_told_from_opera_by_its_folder() {
         use std::path::Path;
-        assert_eq!(super::opera_name("Opera", Path::new(r"C:\Users\a\AppData\Local\Programs\Opera GX\opera.exe")), "Opera GX");
-        assert_eq!(super::opera_name("Opera", Path::new(r"D:\Browsers\OperaGX\opera.exe")), "Opera GX");
-        assert_eq!(super::opera_name("Opera", Path::new(r"C:\Users\a\AppData\Local\Programs\Opera\opera.exe")), "Opera");
-        assert_eq!(super::opera_name("Vivaldi", Path::new(r"D:\Opera GX\vivaldi.exe")), "Vivaldi");
+        assert_eq!(super::opera_name("Opera", Path::new(&crate::native(r"C:\Users\a\AppData\Local\Programs\Opera GX\opera.exe"))), "Opera GX");
+        assert_eq!(super::opera_name("Opera", Path::new(&crate::native(r"D:\Browsers\OperaGX\opera.exe"))), "Opera GX");
+        assert_eq!(super::opera_name("Opera", Path::new(&crate::native(r"C:\Users\a\AppData\Local\Programs\Opera\opera.exe"))), "Opera");
+        assert_eq!(super::opera_name("Vivaldi", Path::new(&crate::native(r"D:\Opera GX\vivaldi.exe"))), "Vivaldi");
     }
 
     #[test]

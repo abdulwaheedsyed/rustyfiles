@@ -2568,7 +2568,7 @@ impl Render for PropsView {
 #[cfg(test)]
 mod tests {
     use super::{
-        ARCHIVE, AtomicBool, Lock, NOT_INDEXED, Path, READONLY, admin_box, admin_click, attrs_from, breakable, is_pe, is_root, merge_attrs, signable,
+        ARCHIVE, AtomicBool, Lock, NOT_INDEXED, Path, READONLY, admin_box, admin_click, attrs_from, breakable, is_pe, merge_attrs, signable,
         title_bar_content_width, unbreakable, walk,
     };
 
@@ -2653,7 +2653,9 @@ mod tests {
     fn kinds_of_files() {
         assert!(is_pe(Path::new(r"C:\a\b.EXE")) && is_pe(Path::new("x.dll")) && !is_pe(Path::new("x.txt")));
         assert!(signable(Path::new("kur.msi")) && signable(Path::new("a.ps1")) && !signable(Path::new("a.png")));
-        assert!(is_root(Path::new(r"C:\")) && !is_root(Path::new(r"C:\Windows")));
+        // (a drive's root: Windows only)
+        #[cfg(windows)]
+        assert!(super::is_root(Path::new(r"C:\")) && !super::is_root(Path::new(r"C:\Windows")));
     }
 
     #[test]

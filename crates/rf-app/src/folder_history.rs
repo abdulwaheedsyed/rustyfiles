@@ -283,21 +283,24 @@ mod tests {
 
     #[test]
     fn the_sidebar_lists_the_last_folders_without_those_on_the_way() {
+        use crate::native;
         let v = [
-            visit(r"C:\Work\App\src", 60_000, 1),
-            visit(r"C:\Work\App", 59_000, 1),
-            visit(r"C:\Work", 58_000, 3),
-            visit(r"C:\", 57_000, 9),
-            visit(r"D:\Music", 50_000, 1),
-            visit(r"C:\Work\Notes", 40_000, 1),
-            visit(r"C:\Work\Plans", 30_000, 1),
-            visit(r"D:\Old", 1, 1),
+            visit(&native(r"C:\Work\App\src"), 60_000, 1),
+            visit(&native(r"C:\Work\App"), 59_000, 1),
+            visit(&native(r"C:\Work"), 58_000, 3),
+            visit(&native(r"C:\"), 57_000, 9),
+            visit(&native(r"D:\Music"), 50_000, 1),
+            visit(&native(r"C:\Work\Notes"), 40_000, 1),
+            visit(&native(r"C:\Work\Plans"), 30_000, 1),
+            visit(&native(r"D:\Old"), 1, 1),
         ];
         let of = |n, pins: &[PathBuf]| latest(&v, n, pins).iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>();
-        assert_eq!(of(3, &[]), [r"C:\Work\App\src", r"D:\Music", r"C:\Work\Notes"]);
-        assert_eq!(of(9, &[PathBuf::from(r"d:\music\")]), [r"C:\Work\App\src", r"C:\Work\Notes", r"C:\Work\Plans", r"D:\Old"]);
+        assert_eq!(of(3, &[]), [native(r"C:\Work\App\src"), native(r"D:\Music"), native(r"C:\Work\Notes")]);
+        // (a pin in other letter case is the same folder on Windows only)
+        let pin = if cfg!(windows) { r"d:\music\" } else { r"D:\Music\" };
+        assert_eq!(of(9, &[PathBuf::from(native(pin))]), [native(r"C:\Work\App\src"), native(r"C:\Work\Notes"), native(r"C:\Work\Plans"), native(r"D:\Old")]);
         // stayed in before going on to the one inside
-        let v = [visit(r"C:\Work\App", 60_000, 1), visit(r"C:\Work", 50_000, 1)];
+        let v = [visit(&native(r"C:\Work\App"), 60_000, 1), visit(&native(r"C:\Work"), 50_000, 1)];
         assert_eq!(latest(&v, 5, &[]).len(), 2);
     }
 

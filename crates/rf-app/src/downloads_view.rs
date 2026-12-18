@@ -783,7 +783,7 @@ mod tests {
     #[test]
     fn a_status_becomes_a_row() {
         let v = json!({ "gid": "00000000000000a1", "status": "active", "totalLength": "1000", "completedLength": "400", "downloadSpeed": "100",
-                        "connections": "8", "files": [{ "path": "C:\\d\\ubuntu.iso" }], "hdKind": "http",
+                        "connections": "8", "files": [{ "path": crate::native("C:\\d\\ubuntu.iso") }], "hdKind": "http",
                         "hdSegments": [[0, 500, 300, true], [500, 1000, 100, false]] });
         let l = live_of(&v);
         assert_eq!(l.name, "ubuntu.iso");

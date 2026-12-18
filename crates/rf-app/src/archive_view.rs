@@ -1096,10 +1096,10 @@ mod tests {
     /// A change of the archive file, or of any volume of a split set, is a change of its contents; a lookalike name is not.
     #[test]
     fn a_change_of_the_archive_or_any_volume_of_its_split_set_is_told() {
-        let zip = Path::new(r"C:\data\p.zip");
+        let zip: &Path = &PathBuf::from(crate::native(r"C:\data\p.zip"));
         assert!(is_change_of(zip, "P.ZIP"));
         assert!(!is_change_of(zip, "p.zip.part"));
-        let set = Path::new(r"C:\data\p.7z.001");
+        let set: &Path = &PathBuf::from(crate::native(r"C:\data\p.7z.001"));
         assert!(is_change_of(set, "p.7z.001"));
         assert!(is_change_of(set, "p.7z.002"));
         assert!(!is_change_of(set, "p.7z.01"));
@@ -1173,11 +1173,11 @@ mod tests {
 
     #[test]
     fn the_extract_button_inside_an_archive_finds_the_archive_file() {
-        let zip = PathBuf::from(r"C:\x\Animatronic Eyes.zip");
+        let zip = PathBuf::from(crate::native(r"C:\x\Animatronic Eyes.zip"));
         assert_eq!(open_archive_by_name(&zip), Some(zip.clone()));
         assert_eq!(open_archive_by_name(&zip.join("parts").join("eye")), Some(zip.clone()));
-        assert_eq!(open_archive_by_name(Path::new(r"C:\x\y.tar.gz\a")), Some(PathBuf::from(r"C:\x\y.tar.gz")));
-        assert_eq!(open_archive_by_name(Path::new(r"C:\x\parts")), None);
+        assert_eq!(open_archive_by_name(Path::new(&crate::native(r"C:\x\y.tar.gz\a"))), Some(PathBuf::from(crate::native(r"C:\x\y.tar.gz"))));
+        assert_eq!(open_archive_by_name(Path::new(&crate::native(r"C:\x\parts"))), None);
         // (B.zip exists only inside A.zip)
         assert_eq!(open_archive_by_name(&zip.join("B.zip").join("a")), None);
     }

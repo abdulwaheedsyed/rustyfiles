@@ -10084,12 +10084,17 @@ mod recycle_pin_order_tests {
 
     #[test]
     fn a_drop_on_the_bin_takes_local_items_only() {
+        // (what is in the bin already: Windows' `$Recycle.Bin`, the desktop's trash elsewhere)
+        #[cfg(windows)]
+        let binned = PathBuf::from(r"C:\$Recycle.Bin\S-1-5-21\$RABC123.txt");
+        #[cfg(not(windows))]
+        let binned = rf_core::freedesktop_trash::Trash::from_env().expect("a home folder").files_dir().join("report.txt");
         let paths = vec![
-            PathBuf::from(r"C:\Users\a\Desktop\report.txt"),
+            PathBuf::from(crate::native(r"C:\Users\a\Desktop\report.txt")),
             PathBuf::from("ftp://example.com/report.txt"),
-            PathBuf::from(r"C:\$Recycle.Bin\S-1-5-21\$RABC123.txt"),
+            binned,
         ];
-        assert_eq!(recycle_drop_items(&paths), [PathBuf::from(r"C:\Users\a\Desktop\report.txt")]);
+        assert_eq!(recycle_drop_items(&paths), [PathBuf::from(crate::native(r"C:\Users\a\Desktop\report.txt"))]);
         assert!(recycle_drop_items(&[]).is_empty());
     }
 
@@ -12577,7 +12582,7 @@ mod tests {
     fn the_terminal_button_is_only_for_real_folders() {
         assert!(tab_terminal_dir(&Location::Home).is_none());
         assert!(tab_terminal_dir(&Location::Settings).is_none());
-        let p = |s: &str| Some(PathBuf::from(s));
+        let p = |s: &str| Some(PathBuf::from(crate::native(s)));
         let hints = tab_hints(&[
             p(r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs"),
             p(r"C:\Users\u\AppData\Roaming\Microsoft\Windows\Start Menu\Programs"),
@@ -12594,7 +12599,7 @@ mod tests {
         assert_eq!((hints[4].as_deref(), hints[5].as_deref()), (Some("a"), Some("b")));
         let dir = std::env::temp_dir();
         assert_eq!(tab_terminal_dir(&Location::Path(dir.clone())), Some(dir));
-        assert!(tab_terminal_dir(&Location::Path(PathBuf::from(r"C:\Downloads\photos.zip\2024"))).is_none());
+        assert!(tab_terminal_dir(&Location::Path(PathBuf::from(crate::native(r"C:\Downloads\photos.zip\2024")))).is_none());
         assert!(tab_terminal_dir(&Location::Path(PathBuf::from("ftp://example.com/pub"))).is_none());
     }
 
@@ -12719,10 +12724,10 @@ mod launch_tests {
 
     #[test]
     fn select_messages() {
-        let (loc, sel) = parse_launch(&format!(r"{SELECT_PREFIX}C:\Klasör\rapor ü.txt"));
-        assert_eq!(loc, Location::Path(PathBuf::from(r"C:\Klasör")));
+        let (loc, sel) = parse_launch(&format!("{SELECT_PREFIX}{}", crate::native(r"C:\Klasör\rapor ü.txt")));
+        assert_eq!(loc, Location::Path(PathBuf::from(crate::native(r"C:\Klasör"))));
         assert_eq!(sel.as_deref(), Some("rapor ü.txt"));
-        assert_eq!(parse_launch(r"C:\Windows"), (Location::Path(PathBuf::from(r"C:\Windows")), None));
+        assert_eq!(parse_launch(&crate::native(r"C:\Windows")), (Location::Path(PathBuf::from(crate::native(r"C:\Windows"))), None));
         assert_eq!(parse_launch("  "), (Location::Home, None));
         // a phone's folder named by its parsing name (the Status Center's "Open destination"): a shell place, never a disk path
         let phone = r"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}\\?\usb#vid_04e8\SID-{10001,,242114080768}";

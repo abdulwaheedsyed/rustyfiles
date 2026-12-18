@@ -597,11 +597,12 @@ mod tests {
 
     #[test]
     fn the_copies_in_a_folder_stay() {
-        let g = [dup(r"C:\keep\x", 1), dup(r"C:\other\x", 2), dup(r"C:\keep\y", 3)];
-        assert_eq!(keep_in(&g, Path::new(r"C:\keep")), Some(vec![false, true, false]));
+        use crate::native;
+        let g = [dup(&native(r"C:\keep\x"), 1), dup(&native(r"C:\other\x"), 2), dup(&native(r"C:\keep\y"), 3)];
+        assert_eq!(keep_in(&g, Path::new(&native(r"C:\keep"))), Some(vec![false, true, false]));
         // a folder with no copy changes nothing; one only below it is not in it
-        assert_eq!(keep_in(&g, Path::new(r"C:\none")), None);
-        assert_eq!(keep_in(&g, Path::new(r"C:\")), None);
+        assert_eq!(keep_in(&g, Path::new(&native(r"C:\none"))), None);
+        assert_eq!(keep_in(&g, Path::new(&native(r"C:\"))), None);
     }
 
     #[test]

@@ -969,11 +969,11 @@ mod tests {
 
     #[test]
     fn a_start_entry_follows_the_add_on_and_leaves_other_shortcuts_alone() {
-        use std::path::Path;
-        let ours = |p: &Path| p.starts_with(r"C:\a\rustyfiles-addons");
-        let v1 = Path::new(r"C:\a\rustyfiles-addons\inalterm\0.1.3\inalterm.exe");
-        let v2 = Path::new(r"C:\a\rustyfiles-addons\inalterm\0.1.4\inalterm.exe");
-        let own = Path::new(r"D:\dev\inalterm\target\release\inalterm.exe");
+        use std::path::{Path, PathBuf};
+        let ours = |p: &Path| p.starts_with(crate::native(r"C:\a\rustyfiles-addons"));
+        let v1: &Path = &PathBuf::from(crate::native(r"C:\a\rustyfiles-addons\inalterm\0.1.3\inalterm.exe"));
+        let v2: &Path = &PathBuf::from(crate::native(r"C:\a\rustyfiles-addons\inalterm\0.1.4\inalterm.exe"));
+        let own: &Path = &PathBuf::from(crate::native(r"D:\dev\inalterm\target\release\inalterm.exe"));
         assert_eq!(super::start_entry_action(None, Some(v1), true, ours), Some(true), "installed, no entry: written");
         assert_eq!(super::start_entry_action(None, Some(v1), false, ours), None, "no desktop shortcut unless asked for");
         assert_eq!(super::start_entry_action(Some(v1), Some(v1), true, ours), None, "already right");

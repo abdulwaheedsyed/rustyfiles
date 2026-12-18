@@ -206,10 +206,11 @@ mod tests {
 
     #[test]
     fn navigation_classification_distinguishes_drill_in_up_jump_and_search_refinement() {
-        let users = Location::Path(PathBuf::from(r"C:\Users"));
-        let me = Location::Path(PathBuf::from(r"C:\users\veeno"));
-        let dl = Location::Path(PathBuf::from(r"C:\Users\veeno\Downloads"));
-        let other = Location::Path(PathBuf::from(r"D:\Games"));
+        let users = Location::Path(PathBuf::from(crate::native(r"C:\Users")));
+        // (in other letter case on Windows, whose names ignore it; elsewhere that would be another folder)
+        let me = Location::Path(PathBuf::from(crate::native(if cfg!(windows) { r"C:\users\veeno" } else { r"C:\Users\veeno" })));
+        let dl = Location::Path(PathBuf::from(crate::native(r"C:\Users\veeno\Downloads")));
+        let other = Location::Path(PathBuf::from(crate::native(r"D:\Games")));
 
         assert_eq!(classify_navigation(&me, &me), None, "same folder: no animation");
         assert_eq!(classify_navigation(&users, &me), Some(NavTransition::RightToLeft), "entering subfolder (case-insensitive)");
@@ -218,8 +219,8 @@ mod tests {
         assert_eq!(classify_navigation(&dl, &other), Some(NavTransition::BottomToTop), "unrelated drive/sidebar jump");
         assert_eq!(classify_navigation(&Location::Home, &me), Some(NavTransition::BottomToTop));
 
-        let s1 = Location::Search { root: PathBuf::from(r"C:\Users"), query: "a".into() };
-        let s2 = Location::Search { root: PathBuf::from(r"C:\Users"), query: "ab".into() };
+        let s1 = Location::Search { root: PathBuf::from(crate::native(r"C:\Users")), query: "a".into() };
+        let s2 = Location::Search { root: PathBuf::from(crate::native(r"C:\Users")), query: "ab".into() };
         assert_eq!(classify_navigation(&s1, &s2), None, "typing in search must not re-trigger slide");
     }
 }

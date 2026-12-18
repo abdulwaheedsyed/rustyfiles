@@ -196,15 +196,17 @@ mod tests {
     #[test]
     fn a_bare_name_is_no_target() {
         use std::path::Path;
-        assert!(is_whole_target(Path::new(r"D:\Backup\new")));
+        assert!(is_whole_target(Path::new(&crate::native(r"D:\Backup\new"))));
+        // (a share is written this way on Windows only)
+        #[cfg(windows)]
         assert!(is_whole_target(Path::new(r"\\server\share\x")));
         assert!(!is_whole_target(Path::new("new folder")));
-        assert!(!is_whole_target(Path::new(r"sub\folder")));
+        assert!(!is_whole_target(Path::new(&crate::native(r"sub\folder"))));
     }
 
     #[test]
     fn the_list_names_each_item_by_its_last_part() {
-        let names = item_names(&[PathBuf::from(r"C:\a\report.txt"), PathBuf::from(r"C:\a\Photos")]);
+        let names = item_names(&[PathBuf::from(crate::native(r"C:\a\report.txt")), PathBuf::from(crate::native(r"C:\a\Photos"))]);
         assert_eq!(names, vec!["report.txt".to_string(), "Photos".to_string()]);
     }
 }

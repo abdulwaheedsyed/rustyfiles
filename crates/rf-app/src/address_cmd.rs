@@ -458,7 +458,7 @@ mod tests {
         assert!(matches!(run(&s("note.txt").replace('\\', "/"), None, true), O::File(_)));
         // relative to the open folder
         assert!(matches!(run("note.txt", Some(&d), true), O::File(p) if p == d.join("note.txt")));
-        assert!(matches!(run("sub\\..\\note.txt", Some(&d), true), O::File(p) if p == d.join("note.txt")));
+        assert!(matches!(run(&crate::native("sub\\..\\note.txt"), Some(&d), true), O::File(p) if p == d.join("note.txt")));
         // a folder is entered, as before
         assert!(matches!(run(&s("sub"), None, true), O::Go(p) if p == d.join("sub")));
         // an archive that opens as a folder here still does
@@ -468,7 +468,7 @@ mod tests {
         // environment variables
         // SAFETY: only this test uses the variable
         unsafe { std::env::set_var("RF_ADDR_TEST_DIR", &d) };
-        assert!(matches!(run("%RF_ADDR_TEST_DIR%\\note.txt", None, true), O::File(_)));
+        assert!(matches!(run(&crate::native("%RF_ADDR_TEST_DIR%\\note.txt"), None, true), O::File(_)));
         // a web address is never opened or started
         assert!(matches!(run("https://example.com/a.txt", None, true), O::Neither));
         let _ = std::fs::remove_dir_all(&d);
@@ -499,16 +499,16 @@ mod tests {
     fn a_relative_name_is_read_against_the_open_folder_only_and_dots_are_folded() {
         use super::place_readings;
         use std::path::Path;
-        let open = Path::new(r"C:\a\b");
+        let open: &Path = &PathBuf::from(crate::native(r"C:\a\b"));
         // the folder of the process is not a second reading (a cmd.exe there must not hide the program)
-        assert_eq!(place_readings(Path::new("cmd.exe"), Some(open)), vec![PathBuf::from(r"C:\a\b\cmd.exe")]);
-        assert_eq!(place_readings(Path::new(".."), Some(open)), vec![PathBuf::from(r"C:\a")]);
-        assert_eq!(place_readings(Path::new(r"..\c"), Some(open)), vec![PathBuf::from(r"C:\a\c")]);
-        assert_eq!(place_readings(Path::new(r"docs\"), Some(open)), place_readings(Path::new("docs"), Some(open)));
+        assert_eq!(place_readings(Path::new("cmd.exe"), Some(open)), vec![PathBuf::from(crate::native(r"C:\a\b\cmd.exe"))]);
+        assert_eq!(place_readings(Path::new(".."), Some(open)), vec![PathBuf::from(crate::native(r"C:\a"))]);
+        assert_eq!(place_readings(Path::new(&crate::native(r"..\c")), Some(open)), vec![PathBuf::from(crate::native(r"C:\a\c"))]);
+        assert_eq!(place_readings(Path::new(&crate::native(r"docs\")), Some(open)), place_readings(Path::new("docs"), Some(open)));
         // no folder open: the text is read as it always was
         assert_eq!(place_readings(Path::new("cmd.exe"), None), vec![PathBuf::from("cmd.exe")]);
         // an absolute path ignores the open folder
-        assert_eq!(place_readings(Path::new(r"D:\x\..\y"), Some(open)), vec![PathBuf::from(r"D:\y")]);
+        assert_eq!(place_readings(Path::new(&crate::native(r"D:\x\..\y")), Some(open)), vec![PathBuf::from(crate::native(r"D:\y"))]);
     }
 
     #[test]
@@ -546,16 +546,19 @@ mod tests {
         use super::{picker_file_check_possible, resolve_typed_path};
         use std::path::Path;
 
-        let open = Path::new(r"C:\Users\tb\Documents");
+        let open: &Path = &PathBuf::from(crate::native(r"C:\Users\tb\Documents"));
         let check = |raw: &str, typed: &str, open_dir: Option<&Path>, from_completion: bool| {
-            let t = Path::new(typed);
+            let (raw, typed) = (crate::native(raw), crate::native(typed));
+            let t = Path::new(&typed);
             let c = resolve_typed_path(t, open_dir);
-            picker_file_check_possible(t, &c, raw, from_completion)
+            picker_file_check_possible(t, &c, &raw, from_completion)
         };
 
         assert!(check(r"C:\a\b.xpi", r"C:\a\b.xpi", None, false));
         assert!(check(r#""C:\a\b.zip""#, r"C:\a\b.zip", None, false));
         assert!(check("C:/a/b.txt", "C:/a/b.txt", None, false));
+        // (shares and their servers are written this way on Windows only)
+        #[cfg(windows)]
         assert!(check(r"\\nas\share\file.txt", r"\\nas\share\file.txt", None, false));
         assert!(check("file.xpi", "file.xpi", Some(open), false));
 
@@ -564,7 +567,9 @@ mod tests {
         assert!(!check(r"C:\a\dir\", r"C:\a\dir\", None, false), "trailing backslash");
         assert!(!check("C:/a/dir/", "C:/a/dir/", None, false), "trailing forward slash");
         assert!(!check(r"C:\", r"C:\", None, false), "drive root");
+        #[cfg(windows)]
         assert!(!check(r"\\nas", r"\\nas", None, false), "server root");
+        #[cfg(windows)]
         assert!(!check(r"\\nas\share", r"\\nas\share", None, false), "share root");
         assert!(!check("ftp://host/file.txt", "ftp://host/file.txt", None, false), "FTP path");
     }

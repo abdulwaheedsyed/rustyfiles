@@ -323,11 +323,11 @@ mod tests {
         Rule {
             id,
             name: format!("r{id}"),
-            folder: PathBuf::from(folder),
+            folder: PathBuf::from(crate::native(folder)),
             subfolders: sub,
             auto,
             conditions: vec![Condition::Extension { list: vec!["jpg".into()] }],
-            action: Action::MoveTo { folder: PathBuf::from(r"D:\Resimler") },
+            action: Action::MoveTo { folder: PathBuf::from(crate::native(r"D:\Resimler")) },
             ..Rule::default()
         }
     }
@@ -341,7 +341,7 @@ mod tests {
     }
 
     fn prot() -> ProtectedPaths {
-        ProtectedPaths { user_profile: Some(PathBuf::from(r"C:\Users\Ali")), windows: Some(PathBuf::from(r"C:\Windows")), ..ProtectedPaths::default() }
+        ProtectedPaths { user_profile: Some(PathBuf::from(crate::native(r"C:\Users\Ali"))), windows: Some(PathBuf::from(crate::native(r"C:\Windows"))), ..ProtectedPaths::default() }
     }
 
     #[test]
@@ -362,10 +362,14 @@ mod tests {
         let yes = |_: &std::path::Path| true;
         let f = file(
             true,
-            vec![rule(1, r"C:\", true, false), rule(2, r"C:\Windows\Temp", true, false), rule(3, r"C:\Users\Ali", true, false), rule(4, "Downloads", true, false), rule(5, r"C:\Users\Ali\Desktop", true, false)],
+            vec![rule(1, r"C:\", true, false), rule(2, r"C:\Windows\Temp", true, false), rule(3, r"C:\Users\Ali", true, false), rule(4, "Downloads", true, false), rule(5, r"C:\Users\Ali\Desktop", true, false)]
+                .into_iter()
+                // (rf-core refuses Windows' drive roots; the macOS app refuses `/` itself, as an organizer on Linux will have to)
+                .filter(|r| cfg!(windows) || r.id != 1)
+                .collect(),
         );
         let w = wanted(&f, &prot(), &yes);
-        assert_eq!(w.iter().map(|w| w.folder.to_string_lossy().into_owned()).collect::<Vec<_>>(), [r"C:\Users\Ali\Desktop"]);
+        assert_eq!(w.iter().map(|w| w.folder.to_string_lossy().into_owned()).collect::<Vec<_>>(), [crate::native(r"C:\Users\Ali\Desktop")]);
         // a folder that is not there cannot be watched
         let no = |_: &std::path::Path| false;
         assert!(wanted(&f, &prot(), &no).is_empty());
@@ -382,14 +386,18 @@ mod tests {
             true,
             vec![
                 rule(1, r"C:\Users\Ali\Downloads", true, false),
-                rule(2, r"c:\users\ali\downloads\", true, true),
+                // (in other letter case it is the same folder on Windows only)
+                rule(2, if cfg!(windows) { r"c:\users\ali\downloads\" } else { r"C:\Users\Ali\Downloads\" }, true, true),
                 rule(3, r"D:\Gelen", true, false),
                 rule(4, r"D:\Gelen", false, true),
             ],
         );
         let w = wanted(&f, &prot(), &yes);
         assert_eq!(w.len(), 2);
+        #[cfg(windows)]
         assert_eq!(w.iter().map(|w| (w.key.as_str(), w.tree)).collect::<Vec<_>>(), [(r"c:\users\ali\downloads", true), (r"d:\gelen", false)]);
+        #[cfg(not(windows))]
+        assert_eq!(w.iter().map(|w| (w.folder.clone(), w.tree)).collect::<Vec<_>>(), [(PathBuf::from("/Gelen"), false), (PathBuf::from("/Users/Ali/Downloads"), true)]);
     }
 
     #[test]

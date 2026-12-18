@@ -2106,6 +2106,8 @@ mod tests {
         let stream_path = Path::new(r"C:\video\clip.ts");
         let ts_vid = (stream_path.to_path_buf(), true);
         assert_eq!(super::category_for_ts(stream_path, &stream, Some(&ts_vid)), super::Category::Video);
+        // (the pane's player is Windows' own; elsewhere nothing plays in it yet)
+        #[cfg(windows)]
         assert!(super::is_playable_entry(stream_path, &stream, Some(&ts_vid)));
     }
 

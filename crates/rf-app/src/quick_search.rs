@@ -2444,11 +2444,11 @@ mod pick_tests {
     fn only_file_and_folder_targets_can_be_dragged_out() {
         use super::{Target, drag_path};
         use std::path::PathBuf;
-        let file = PathBuf::from(r"C:\docs\report.pdf");
-        let dir = PathBuf::from(r"C:\docs");
+        let file = PathBuf::from(crate::native(r"C:\docs\report.pdf"));
+        let dir = PathBuf::from(crate::native(r"C:\docs"));
         assert_eq!(drag_path(&Target::Path { path: file.clone(), dir: false }), Some(file));
         assert_eq!(drag_path(&Target::Path { path: dir.clone(), dir: true }), Some(dir));
-        assert_eq!(drag_path(&Target::Path { path: PathBuf::from(r"C:\"), dir: true }), None);
+        assert_eq!(drag_path(&Target::Path { path: PathBuf::from(crate::native(r"C:\")), dir: true }), None);
         assert_eq!(drag_path(&Target::App { id: "app".into(), name: "App".into() }), None);
         assert_eq!(drag_path(&Target::Url { url: "https://example.com".into() }), None);
         assert_eq!(drag_path(&Target::Web { query: "rust".into() }), None);

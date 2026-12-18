@@ -265,6 +265,41 @@ fn fit_window_bounds(size: Size<Pixels>, origin: Option<Point<Pixels>>, area: Bo
     Bounds::new(origin, size)
 }
 
+/// A path a test writes the Windows way, as this system has it. Windows keeps it as it is. Elsewhere `\` is part of a name,
+/// not a separator, and there are no drive letters, so `C:\a\b` is `/a/b` there and `C:\` is `/`: the test then checks the
+/// same place on both, an absolute path staying absolute.
+#[cfg(test)]
+pub(crate) fn native(path: &str) -> String {
+    if cfg!(windows) {
+        return path.to_string();
+    }
+    let path = path.replace('\\', "/");
+    match path.as_bytes() {
+        [drive, b':', rest @ ..] if drive.is_ascii_alphabetic() && (rest.is_empty() || rest[0] == b'/') => {
+            if rest.is_empty() { "/".to_string() } else { path[2..].to_string() }
+        }
+        _ => path,
+    }
+}
+
+#[cfg(test)]
+mod native_path_tests {
+    #[test]
+    fn a_windows_path_is_this_systems_own() {
+        use super::native;
+        if cfg!(windows) {
+            assert_eq!(native(r"C:\a\b"), r"C:\a\b");
+        } else {
+            assert_eq!(native(r"C:\a\b"), "/a/b");
+            assert_eq!(native(r"C:\"), "/");
+            assert_eq!(native("C:"), "/");
+            assert_eq!(native(r"d:\music\"), "/music/");
+            assert_eq!(native(r"sub\name.txt"), "sub/name.txt", "a relative one stays relative");
+            assert!(std::path::Path::new(&native(r"C:\x")).is_absolute());
+        }
+    }
+}
+
 #[cfg(test)]
 mod placement_tests {
     use super::{fit_window_bounds, next_window_bounds};

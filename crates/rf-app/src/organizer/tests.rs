@@ -224,7 +224,11 @@ fn a_junction_to_a_protected_place_is_refused_like_the_place_itself() {
     std::fs::write(real.join("a.jpg"), "x").unwrap();
     let link = base.join("kisayol");
     let _cleanup = Cleanup(base.clone(), link.clone());
+    // (a junction on Windows; elsewhere a symbolic link to the folder)
+    #[cfg(windows)]
     let ok = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(&link).arg(&real).stdout(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
+    #[cfg(not(windows))]
+    let ok = std::os::unix::fs::symlink(&real, &link).is_ok();
     assert!(ok, "mklink /J failed");
     let mut protected = ProtectedPaths::default();
     protected.app_dirs.push(real.clone());
@@ -244,7 +248,7 @@ fn a_junction_to_a_protected_place_is_refused_like_the_place_itself() {
 #[test]
 fn skipped_files_are_named_by_reason() {
     use rf_win::organize::{Skip, Why};
-    let skip = |n: &str, why| Skip { path: PathBuf::from(format!(r"C:\x\{n}")), why };
+    let skip = |n: &str, why| Skip { path: PathBuf::from(crate::native(&format!(r"C:\x\{n}"))), why };
     let lines = super::skipped_lines(&[skip("a.zip", Why::InUse), skip("b.zip", Why::InUse), skip("c.txt", Why::Hidden), skip("d.zip", Why::InUse), skip("e.zip", Why::InUse), skip("f.zip", Why::InUse)]);
     assert_eq!(lines.len(), 2, "one line per reason: {lines:?}");
     assert!(lines[0].contains("a.zip, b.zip, d.zip +2"), "{lines:?}");

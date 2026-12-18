@@ -981,7 +981,9 @@ mod tests {
     #[test]
     fn index_theme_ignores_comments_and_case_but_skips_escaping_directories() {
         let root = temp_root("index-guard");
-        std::fs::write(root.join("index.theme"), "; comment\n[ICON THEME]\n# another\nNAME=Bad\nINHERITS=hicolor\nDIRECTORIES=good,../escape,/abs,C:\\outside\n\n[GOOD]\nSIZE=24\n").unwrap();
+        // (`C:\outside` leaves the pack on Windows only: elsewhere `\` is part of a name, and it is a folder in the pack)
+        let outside = if cfg!(windows) { ",C:\\outside" } else { "" };
+        std::fs::write(root.join("index.theme"), format!("; comment\n[ICON THEME]\n# another\nNAME=Bad\nINHERITS=hicolor\nDIRECTORIES=good,../escape,/abs{outside}\n\n[GOOD]\nSIZE=24\n")).unwrap();
         let t = parse_index(&root).unwrap();
         assert_eq!(t.inherits, ["hicolor"]);
         assert_eq!(t.dirs.len(), 1, "only the in-pack directory survives");

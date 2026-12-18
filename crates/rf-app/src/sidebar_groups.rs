@@ -319,12 +319,12 @@ mod tests {
 
     #[test]
     fn rows_follow_a_folder_renamed_or_deleted() {
-        let groups = vec![group("P", &[r"D:\Projects\website", r"D:\Projects\app\web"]), group("T", &[r"C:\Work"])];
-        let moved = after_move(&groups, Path::new(r"D:\Projects\app"), Some(Path::new(r"D:\Projects\app2"))).unwrap();
-        assert_eq!(names(&moved[0]), [r"D:\Projects\website", r"D:\Projects\app2\web"]);
+        let groups = vec![group("P", &[&crate::native(r"D:\Projects\website"), &crate::native(r"D:\Projects\app\web")]), group("T", &[&crate::native(r"C:\Work")])];
+        let moved = after_move(&groups, Path::new(&crate::native(r"D:\Projects\app")), Some(Path::new(&crate::native(r"D:\Projects\app2")))).unwrap();
+        assert_eq!(names(&moved[0]), [crate::native(r"D:\Projects\website"), crate::native(r"D:\Projects\app2\web")]);
         assert_eq!(moved[1], groups[1]);
-        let gone = after_move(&groups, Path::new(r"D:\Projects\website"), None).unwrap();
-        assert_eq!(names(&gone[0]), [r"D:\Projects\app\web"]);
-        assert!(after_move(&groups, Path::new(r"E:\other"), None).is_none(), "nothing in a group: nothing to write");
+        let gone = after_move(&groups, Path::new(&crate::native(r"D:\Projects\website")), None).unwrap();
+        assert_eq!(names(&gone[0]), [crate::native(r"D:\Projects\app\web")]);
+        assert!(after_move(&groups, Path::new(&crate::native(r"E:\other")), None).is_none(), "nothing in a group: nothing to write");
     }
 }

@@ -389,12 +389,13 @@ mod tests {
 
     #[test]
     fn archives_open_in_rustyfiles_as_folder_or_selected() {
-        let zip = std::path::Path::new(r"C:\a b\x.zip");
-        assert_eq!(rustyfiles_launch(zip), (r"C:\a b\x.zip".to_string(), r"C:\a b\x.zip".to_string()));
-        let gz = std::path::Path::new(r"C:\a\log.gz");
-        let (msg, arg) = rustyfiles_launch(gz);
-        assert_eq!(msg, format!("{}C:\\a\\log.gz", crate::workspace::SELECT_PREFIX));
-        assert_eq!(arg, r"/select,C:\a\log.gz");
+        use crate::native;
+        let zip = std::path::Path::new(&native(r"C:\a b\x.zip")).to_path_buf();
+        assert_eq!(rustyfiles_launch(&zip), (native(r"C:\a b\x.zip"), native(r"C:\a b\x.zip")));
+        let gz = std::path::Path::new(&native(r"C:\a\log.gz")).to_path_buf();
+        let (msg, arg) = rustyfiles_launch(&gz);
+        assert_eq!(msg, format!("{}{}", crate::workspace::SELECT_PREFIX, native(r"C:\a\log.gz")));
+        assert_eq!(arg, format!("/select,{}", native(r"C:\a\log.gz")));
         // ileti rustyfiles tarafında doğru çözülür
         assert_eq!(crate::workspace::parse_launch(&msg).1.as_deref(), Some("log.gz"));
     }

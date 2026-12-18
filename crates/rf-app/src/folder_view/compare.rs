@@ -749,9 +749,14 @@ mod disk_tree_tests {
             std::fs::write(root.join("sub").join("deeper").join("a.txt"), text).unwrap();
             std::fs::write(root.join("same.txt"), "same").unwrap();
         }
-        // (mklink /J needs no administrator rights)
-        let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(l.join("loop")).arg(&l).output().unwrap();
-        assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+        // (mklink /J needs no administrator rights; elsewhere a symbolic link to the folder is the loop)
+        #[cfg(windows)]
+        {
+            let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(l.join("loop")).arg(&l).output().unwrap();
+            assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+        }
+        #[cfg(not(windows))]
+        std::os::unix::fs::symlink(&l, l.join("loop")).unwrap();
         std::fs::create_dir(r.join("loop")).unwrap();
         let found = walk_disk((l.clone(), r.clone()), Arc::default()).expect("not cancelled");
         let _ = std::fs::remove_dir(l.join("loop"));

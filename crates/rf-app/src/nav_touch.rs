@@ -156,12 +156,13 @@ mod tests {
 
     #[test]
     fn a_path_into_an_archive_still_splits() {
-        let disk = SlowDisk::new(0).with_file(r"C:\data\x.zip");
-        let got = archive_split(&disk, Path::new(r"C:\data\x.zip\in\a.txt"));
-        assert_eq!(got, Some((PathBuf::from(r"C:\data\x.zip"), PathBuf::from(r"in\a.txt"))));
+        use crate::native;
+        let disk = SlowDisk::new(0).with_file(&native(r"C:\data\x.zip"));
+        let got = archive_split(&disk, Path::new(&native(r"C:\data\x.zip\in\a.txt")));
+        assert_eq!(got, Some((PathBuf::from(native(r"C:\data\x.zip")), PathBuf::from(native(r"in\a.txt")))));
         // the archive itself splits as its own root
-        let got = archive_split(&disk, Path::new(r"C:\data\x.zip"));
-        assert_eq!(got, Some((PathBuf::from(r"C:\data\x.zip"), PathBuf::new())));
+        let got = archive_split(&disk, Path::new(&native(r"C:\data\x.zip")));
+        assert_eq!(got, Some((PathBuf::from(native(r"C:\data\x.zip")), PathBuf::new())));
     }
 
     #[test]
@@ -175,13 +176,17 @@ mod tests {
 
     #[test]
     fn the_names_alone_tell_what_may_hold_an_archive() {
+        use crate::native;
+        // (WSL's shares are Windows' own)
+        #[cfg(windows)]
         assert!(!may_hold_archive(Path::new(r"\\wsl.localhost\Ubuntu\home\me")));
-        assert!(!may_hold_archive(Path::new(r"C:\")));
-        assert!(may_hold_archive(Path::new(r"C:\data\x.zip")));
+        assert!(!may_hold_archive(Path::new(&native(r"C:\"))));
+        assert!(may_hold_archive(Path::new(&native(r"C:\data\x.zip"))));
+        #[cfg(windows)]
         assert!(may_hold_archive(Path::new(r"\\wsl.localhost\Ubuntu\home\me\x.tar.gz\inner")));
         // a split set, by its name or (a bare `.001`) as a maybe
-        assert!(may_hold_archive(Path::new(r"C:\data\x.7z.001")));
-        assert!(may_hold_archive(Path::new(r"C:\data\backup.001\sub")));
+        assert!(may_hold_archive(Path::new(&native(r"C:\data\x.7z.001"))));
+        assert!(may_hold_archive(Path::new(&native(r"C:\data\backup.001\sub"))));
     }
 
     /// The answers did not change with the order of the questions: the same table through a copy of the first version.
@@ -265,8 +270,12 @@ mod tests {
 
     #[test]
     fn the_folders_a_breadcrumb_asks_for() {
-        let got = label_paths(Path::new(r"C:\Users\demo"));
+        let got = label_paths(Path::new(&crate::native(r"C:\Users\demo")));
+        // (Windows asks for the drive `C:` first; elsewhere there is no drive, and on both the root comes last)
+        #[cfg(windows)]
         assert_eq!(got, vec![PathBuf::from("C:"), PathBuf::from(r"C:\Users"), PathBuf::from(r"C:\Users\demo"), PathBuf::from(r"C:\")]);
+        #[cfg(not(windows))]
+        assert_eq!(got, vec![PathBuf::from("/Users"), PathBuf::from("/Users/demo"), PathBuf::from("/")]);
         let got = label_paths(Path::new(r"\\wsl.localhost\Ubuntu\home"));
         assert!(got.contains(&PathBuf::from(r"\\wsl.localhost\Ubuntu\home")));
         assert_eq!(label_paths(Path::new("")), Vec::<PathBuf>::new());

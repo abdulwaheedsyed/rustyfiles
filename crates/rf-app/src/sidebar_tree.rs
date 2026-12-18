@@ -1607,10 +1607,13 @@ mod tests {
         let d = scratch("changes");
         std::fs::create_dir(d.join("Yeni")).unwrap();
         std::fs::write(d.join("dosya.txt"), b"x").unwrap();
-        let got = read_changes(&d, vec!["yeni".into(), "dosya.txt".into(), "yok".into()]).unwrap();
+        // (Windows' names ignore letter case, and `*` can't be in one there; off Windows both are ordinary letters of a name)
+        let asked = if cfg!(windows) { "yeni" } else { "Yeni" };
+        let got = read_changes(&d, vec![asked.into(), "dosya.txt".into(), "yok".into()]).unwrap();
         assert_eq!(got[0].item.as_ref().map(|i| i.name.as_str()), Some("Yeni"), "the name as the disk spells it");
         assert!(got[1].item.is_none() && got[2].item.is_none());
         // a name that can't be a file name can't be told
+        #[cfg(windows)]
         assert!(read_changes(&d, vec!["a*b".into()]).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
