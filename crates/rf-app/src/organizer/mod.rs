@@ -623,6 +623,8 @@ pub fn undo_run(rec: Record, on_done: Option<crate::status_center::OnDone>, cx: 
     if !mark_undone(rec.token) {
         return;
     }
+    // (a rule that runs by itself must not take the files that come back for new ones and do the run again)
+    auto::undoing(&rec, cx);
     crate::status_center::start_with(cx, t!("Geri alınıyor: dosya düzenleme").to_string(), move |_| {
         let u = rf_win::organize::undo_moves(&rec);
         let mut problems = u.failed.len();
@@ -648,6 +650,7 @@ pub fn undo_run(rec: Record, on_done: Option<crate::status_center::OnDone>, cx: 
 /// Redo of a run (after an undo): the same moves, the same files to the Recycle Bin.
 pub fn redo_run(rec: Record, cx: &mut App) {
     UNDONE.lock().unwrap().retain(|t| *t != rec.token);
+    auto::redoing(&rec, cx);
     crate::status_center::start(cx, t!("Yineleniyor: dosya düzenleme").to_string(), move |tracker| {
         let r = rf_win::organize::redo_moves(&rec);
         let mut problems = r.failed.len();

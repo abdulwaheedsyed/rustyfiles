@@ -7,7 +7,7 @@
 //! wait to be looked at again, one timer.
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -17,6 +17,7 @@ use gpui_kit::*;
 use rf_core::organize::safety::norm;
 use rf_core::organize::store::RulesFile;
 use rf_core::organize::{Dest, ProtectedPaths, Rule};
+use rf_win::organize::Record;
 use rf_win::tree_watch::TreeWatch;
 use rf_win::watch::DirWatch;
 
@@ -31,7 +32,7 @@ const ATTEMPTS: u8 = 20;
 /// What a capped run left is looked at again after this.
 const CONTINUE_AFTER: Duration = Duration::from_secs(2);
 /// Files a run made are left alone by the watcher for this long (a chain of rules cannot go
-/// round in circles).
+/// round in circles), and so are the files an undo put back.
 const PRODUCED_FOR: Duration = Duration::from_secs(600);
 
 /// One folder to watch: its normalized path (the key), the path, and whether the tree below is
@@ -119,6 +120,39 @@ struct Auto {
     tx: Option<UnboundedSender<Msg>>,
 }
 impl Global for Auto {}
+
+impl Auto {
+    /// The files an undo is about to put back are left alone like the files a run made: back in a watched folder they
+    /// look like new files, and the rule just undone would move them out again a few seconds after the undo.
+    fn leave_alone(&mut self, rec: &Record, now: Instant) {
+        self.produced.extend(put_back(rec).map(|p| (now, norm(p))));
+    }
+    /// A redo took those files away again: a new file of the same name there is looked at as usual.
+    fn watch_again(&mut self, rec: &Record) {
+        let back: HashSet<String> = put_back(rec).map(norm).collect();
+        self.produced.retain(|(_, n)| !back.contains(n));
+    }
+}
+
+/// Where an undo of the run puts files: the moved files' old places and the recycled files' own (not where they had gone).
+fn put_back(rec: &Record) -> impl Iterator<Item = &Path> {
+    rec.moves.iter().map(|(from, _)| from.as_path()).chain(rec.recycled.iter().map(|(orig, _)| orig.as_path()))
+}
+
+/// An undo of the run is starting (from its Status Center row or Ctrl+Z): before the files are back, so a watcher
+/// cannot see them first.
+pub fn undoing(rec: &Record, cx: &mut App) {
+    if cx.has_global::<Auto>() {
+        cx.global_mut::<Auto>().leave_alone(rec, Instant::now());
+    }
+}
+
+/// A redo of the run is starting.
+pub fn redoing(rec: &Record, cx: &mut App) {
+    if cx.has_global::<Auto>() {
+        cx.global_mut::<Auto>().watch_again(rec);
+    }
+}
 
 /// Brings the watchers in line with the rules. Cheap to call after every change of the rules:
 /// nothing is restarted unless the set of watched folders changed.
@@ -314,10 +348,13 @@ fn retry_later(key: String, paths: Vec<PathBuf>, rescan: bool, after: Duration, 
 #[cfg(test)]
 mod tests {
     // (not `use super::*`: gpui's own `test` attribute would come with it)
-    use super::{Msg, Pending, wanted, wanted_and_missing};
+    use super::{Auto, Msg, Pending, wanted, wanted_and_missing};
+    use rf_core::organize::safety::norm;
     use rf_core::organize::store::RulesFile;
     use rf_core::organize::{Action, Condition, ProtectedPaths, Rule};
-    use std::path::PathBuf;
+    use rf_win::organize::Record;
+    use std::path::{Path, PathBuf};
+    use std::time::Instant;
 
     fn rule(id: u32, folder: &str, auto: bool, sub: bool) -> Rule {
         Rule {
@@ -430,5 +467,25 @@ mod tests {
         assert!(!p.rescan);
         p.merge(Msg { key: "k".into(), paths: vec![], rescan: true, attempt: 0 });
         assert!(p.rescan && !p.is_empty());
+    }
+
+    #[test]
+    fn files_an_undo_puts_back_are_not_taken_for_new_files() {
+        // the undo of a run puts the files back in the watched folder, where the rule would move them out again a few seconds later
+        let rec = Record {
+            token: 1,
+            moves: vec![(PathBuf::from(r"C:\Gelen\tatil.jpg"), PathBuf::from(r"D:\Resimler\2025\03\tatil.jpg"))],
+            recycled: vec![(PathBuf::from(r"C:\Gelen\eski.tmp"), PathBuf::from(r"C:\$Recycle.Bin\S-1-5\$RAB12CD.tmp"))],
+            created_dirs: vec![PathBuf::from(r"D:\Resimler\2025")],
+        };
+        let mut a = Auto::default();
+        a.leave_alone(&rec, Instant::now());
+        let left: Vec<&str> = a.produced.iter().map(|(_, n)| n.as_str()).collect();
+        assert!(left.contains(&norm(Path::new(r"C:\Gelen\tatil.jpg")).as_str()), "a moved file's old place: {left:?}");
+        assert!(left.contains(&norm(Path::new(r"C:\Gelen\eski.tmp")).as_str()), "a recycled file's old place: {left:?}");
+        assert_eq!(left.len(), 2, "where the files had gone is not where they come back: {left:?}");
+        // a redo takes them away again: a new file of the same name there is looked at as usual
+        a.watch_again(&rec);
+        assert!(a.produced.is_empty(), "{:?}", a.produced);
     }
 }
