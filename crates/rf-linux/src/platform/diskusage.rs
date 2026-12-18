@@ -11,7 +11,8 @@
 //! Linux's own:
 //! - The walk stays on the file system of the folder it starts from, like `du -x`. Under `/` that
 //!   leaves out `/proc`, `/sys`, `/run` and the like (`/proc/kcore` alone claims 128 TB) and other
-//!   disks mounted below; they are analysed by opening them.
+//!   disks mounted below; they are analysed by opening them. A folder mounted again somewhere
+//!   else on the same file system (a bind mount) is left out too, or its files would count twice.
 //! - The size on disk is what the file system says the file holds (`st_blocks`), so sparse and
 //!   compressed files count what they really take.
 
@@ -156,6 +157,12 @@ impl Build<'_> {
                 // another file system mounted here
                 continue;
             }
+            if is_dir && is_mount_point(&entry.path()) {
+                // a folder of this same file system mounted here (a bind mount): its device is the
+                // walk's own, so only the mount tells it apart, and walked it would count the files
+                // of the folder it shows a second time
+                continue;
+            }
             let name = entry.file_name();
             let name = &name.as_bytes()[..name.len().min(u16::MAX as usize)];
             let (size, alloc) = if is_dir { (0, 0) } else { (md.len(), md.blocks().saturating_mul(512)) };
@@ -178,6 +185,19 @@ impl Build<'_> {
         self.chunks.lock().push(Chunk { base, parent: id, names, lens, sizes, allocs, flags });
         subs.into_iter().map(|(k, path)| (path, base + k)).collect()
     }
+}
+
+/// Whether something is mounted on `dir` (statx's mount-root attribute). A kernel without it (before
+/// 5.8) says no, and such a folder is walked as before.
+fn is_mount_point(dir: &Path) -> bool {
+    let Ok(c) = std::ffi::CString::new(dir.as_os_str().as_bytes()) else { return false };
+    let mut stx: libc::statx = unsafe { std::mem::zeroed() };
+    let flags = libc::AT_SYMLINK_NOFOLLOW | libc::AT_STATX_DONT_SYNC;
+    if unsafe { libc::statx(libc::AT_FDCWD, c.as_ptr(), flags, libc::STATX_TYPE, &mut stx) } != 0 {
+        return false;
+    }
+    let bit = libc::STATX_ATTR_MOUNT_ROOT as u64;
+    stx.stx_attributes_mask & bit != 0 && stx.stx_attributes & bit != 0
 }
 
 impl DiskTree {
@@ -651,6 +671,45 @@ mod tests {
         let subs = b.list(Path::new("/"), 0);
         assert!(subs.iter().all(|(p, _)| p != Path::new("/proc")), "{subs:?}");
         assert!(!subs.is_empty(), "/ has folders on the same file system");
+    }
+
+    #[test]
+    fn a_bind_mounted_folder_is_counted_once() {
+        // A bind mount shows a folder a second time on the same file system: same device, same
+        // inodes. Mounting needs a user namespace, so the walk runs in this test binary started again
+        // by `unshare` (`bind_mount_walk` below). Where user namespaces, or a mount in one, are not
+        // allowed there is nothing to test.
+        if !std::process::Command::new("unshare").args(["-rm", "--", "true"]).status().is_ok_and(|s| s.success()) {
+            return;
+        }
+        let d = temp("bind");
+        fs::create_dir_all(d.join("real")).unwrap();
+        fs::create_dir(d.join("shown")).unwrap();
+        fs::write(d.join("real/f"), vec![0u8; 100]).unwrap();
+        let out = std::process::Command::new("unshare")
+            .args(["-rm", "--", "sh", "-c", r#"mount --bind "$1/real" "$1/shown" || exit 77; exec "$2" --exact --ignored --nocapture platform::diskusage::tests::bind_mount_walk"#, "sh"])
+            .arg(&d)
+            .arg(std::env::current_exe().unwrap())
+            .env("RF_DISKUSAGE_BIND_TEST", &d)
+            .output()
+            .unwrap();
+        let _ = fs::remove_dir_all(&d);
+        if out.status.code() == Some(77) {
+            return; // (the mount was refused)
+        }
+        let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success() && text.contains("1 passed"), "{text}");
+    }
+
+    /// The walk inside the namespace, where `real` is mounted again on `shown`.
+    #[test]
+    #[ignore = "started by a_bind_mounted_folder_is_counted_once"]
+    fn bind_mount_walk() {
+        let Some(d) = std::env::var_os("RF_DISKUSAGE_BIND_TEST").map(PathBuf::from) else { return };
+        let t = build(&d);
+        assert!(t.find(&d.join("shown")).is_none(), "the mount is left out");
+        assert!(t.find(&d.join("real/f")).is_some());
+        assert_eq!((t.size(0), t.files(0)), (100, 1));
     }
 
     #[test]
