@@ -2,22 +2,24 @@
 //! (DirectLook's messages carry paths): `hdstream:\<the stream's URL in hex>\<the file's name>`. The name gives the window its title
 //! and the viewer the file's kind; the URL is where the bytes come from.
 
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
-const PREFIX: &str = "hdstream:\\";
+// The parts are put together with the system's own separator: on Linux `\` is a character of a name, so `file_name()` of a
+// `hdstream:\…\Film.mkv` path was the whole of it, and DirectLook's title and the viewer's choice of kind read that
+const PREFIX: &str = "hdstream:";
 
 /// The path DirectLook is given for the stream at `url` of the file `name`.
 pub fn path(url: &str, name: &str) -> PathBuf {
     let hex: String = url.bytes().map(|b| format!("{b:02x}")).collect();
     // (a name with a path separator in it keeps only its last part)
     let name = name.rsplit(['\\', '/']).next().unwrap_or(name);
-    PathBuf::from(format!("{PREFIX}{hex}\\{name}"))
+    PathBuf::from(format!("{PREFIX}{MAIN_SEPARATOR}{hex}{MAIN_SEPARATOR}{name}"))
 }
 
 /// The stream's URL and the file's name, when `path` is one.
 pub fn parse(path: &Path) -> Option<(String, String)> {
-    let s = path.to_str()?.strip_prefix(PREFIX)?;
-    let (hex, name) = s.split_once('\\')?;
+    let s = path.to_str()?.strip_prefix(PREFIX)?.strip_prefix(MAIN_SEPARATOR)?;
+    let (hex, name) = s.split_once(MAIN_SEPARATOR)?;
     if hex.len() % 2 != 0 {
         return None;
     }
