@@ -36,15 +36,16 @@ fn split(text: &str) -> Option<(&str, &str)> {
 
 /// `@name` / `@name\sub` → the folder path (sub path and trailing separator kept).
 pub fn resolve(text: &str) -> Option<String> {
-    resolve_in(text, &all())
+    resolve_in(text, &all(), std::path::MAIN_SEPARATOR)
 }
 
-fn resolve_in(text: &str, list: &[(String, PathBuf)]) -> Option<String> {
+fn resolve_in(text: &str, list: &[(String, PathBuf)], sep: char) -> Option<String> {
     let (name, sub) = split(text)?;
     let (_, path) = list.iter().find(|(n, _)| n.eq_ignore_ascii_case(name) || n.to_lowercase() == name.to_lowercase())?;
     let base = path.to_string_lossy();
     let base = base.trim_end_matches(['\\', '/']);
-    Some(if sub.is_empty() { format!("{base}\\") } else { format!("{base}{}", sub.replace('/', "\\")) })
+    // `sep` is the system's own: a `\` on Linux would be part of the last name, and `@name` would open nothing
+    Some(if sub.is_empty() { format!("{base}{sep}") } else { format!("{base}{}", sub.replace(['/', '\\'], &sep.to_string())) })
 }
 
 /// Aliases starting with the typed name, while only the name is typed (`@pro`).
@@ -120,13 +121,24 @@ mod tests {
     #[test]
     fn resolves_names_and_sub_paths() {
         let list = vec![("proje".to_string(), PathBuf::from(r"D:\İşler\Proje")), ("Ölçüm".to_string(), PathBuf::from(r"E:\data\"))];
-        assert_eq!(resolve_in("@proje", &list).as_deref(), Some(r"D:\İşler\Proje\"));
-        assert_eq!(resolve_in("@PROJE\\src/lib", &list).as_deref(), Some(r"D:\İşler\Proje\src\lib"));
-        assert_eq!(resolve_in(" @ölçüm\\", &list).as_deref(), Some(r"E:\data\"));
-        assert_eq!(resolve_in("@yok", &list), None);
-        assert_eq!(resolve_in(r"C:\proje", &list), None);
+        assert_eq!(resolve_in("@proje", &list, '\\').as_deref(), Some(r"D:\İşler\Proje\"));
+        assert_eq!(resolve_in("@PROJE\\src/lib", &list, '\\').as_deref(), Some(r"D:\İşler\Proje\src\lib"));
+        assert_eq!(resolve_in(" @ölçüm\\", &list, '\\').as_deref(), Some(r"E:\data\"));
+        assert_eq!(resolve_in("@yok", &list, '\\'), None);
+        assert_eq!(resolve_in(r"C:\proje", &list, '\\'), None);
         assert!(is_valid_name("iş"));
         assert!(!is_valid_name("a\\b"));
         assert!(!is_valid_name("  "));
+    }
+
+    /// On Linux and macOS the separator is `/`: written with `\`, `@proje` came out as `/home/u/Proje\`, a name that is not
+    /// there, so the alias opened nothing. Both separators after the name are read as one, as `split` reads them.
+    #[test]
+    fn resolves_with_the_systems_own_separator() {
+        let list = vec![("proje".to_string(), PathBuf::from("/home/u/Proje")), ("kök".to_string(), PathBuf::from("/"))];
+        assert_eq!(resolve_in("@proje", &list, '/').as_deref(), Some("/home/u/Proje/"));
+        assert_eq!(resolve_in("@proje\\src/lib", &list, '/').as_deref(), Some("/home/u/Proje/src/lib"));
+        assert_eq!(resolve_in("@kök", &list, '/').as_deref(), Some("/"));
+        assert_eq!(resolve_in("@kök/etc", &list, '/').as_deref(), Some("/etc"));
     }
 }
