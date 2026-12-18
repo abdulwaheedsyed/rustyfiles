@@ -5277,7 +5277,8 @@ fn known_kind(p: &std::path::Path) -> Option<KnownKind> {
         let r = lower(root);
         match kind {
             KnownKind::Downloads => (here == r).then_some(*kind),
-            KnownKind::Pictures => (here == r || here.starts_with(&format!("{r}\\"))).then_some(*kind),
+            // (the system's own separator: with `\` alone no folder inside Pictures, `~/Pictures/Screenshots`, is inside it on Linux)
+            KnownKind::Pictures => (here == r || here.starts_with(&format!("{r}{}", std::path::MAIN_SEPARATOR))).then_some(*kind),
         }
     })
 }
