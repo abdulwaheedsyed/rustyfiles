@@ -11031,8 +11031,9 @@ fn expand_env(s: &str) -> String {
     if let Some(r) = crate::aliases::resolve(s) {
         return r;
     }
-    // "~\Downloads": the user's folder, as in a shell (issue 212)
-    if let Some(r) = std::env::var("USERPROFILE").ok().and_then(|home| rf_core::addrcmd::expand_home(s, &home)) {
+    // "~\Downloads": the user's folder, as in a shell (issue 212); off Windows that is $HOME, and USERPROFILE is not set there
+    let home_var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    if let Some(r) = std::env::var(home_var).ok().and_then(|home| rf_core::addrcmd::expand_home(s, &home)) {
         return r;
     }
     let mut out = String::new();
@@ -12537,6 +12538,16 @@ mod tests {
         assert_eq!(s, vec![("synology".to_string(), Location::Path(PathBuf::from(r"\\synology")))]);
         let share = breadcrumbs(Path::new(r"\\synology\series\a"), false);
         assert_eq!(share.last().map(|c| &c.1), Some(&Location::Path(PathBuf::from(r"\\synology\series\a"))));
+    }
+
+    /// Issue 212's `~` on Linux and macOS: the user's folder is `$HOME` there; `USERPROFILE` is Windows' own and is not set.
+    #[cfg(not(windows))]
+    #[test]
+    fn a_typed_tilde_is_the_home_folder_off_windows() {
+        let home = std::env::var("HOME").expect("HOME is set");
+        let home = home.trim_end_matches('/');
+        assert_eq!(parse_location("~/Downloads"), Some(Location::Path(PathBuf::from(format!("{home}/Downloads")))));
+        assert_eq!(parse_location("~"), Some(Location::Path(PathBuf::from(home))));
     }
 
     /// Issue 1800: an FTP folder's crumbs keep its address. Built from the path's parts, `ftp://u:pw@host/enpub` came out as
