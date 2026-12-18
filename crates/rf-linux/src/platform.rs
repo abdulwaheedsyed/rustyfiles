@@ -4158,12 +4158,9 @@ pub mod look {
         pub fn is_raw(_ext: &str) -> bool { false }
         pub fn decode_raw_preview(_path: &Path, _max_side: u32) -> Option<Decoded> { None }
         pub fn dimensions(_path: &Path) -> Option<(u32, u32)> { None }
-        pub fn decode_full(_path: &Path, _max_side: u32) -> anyhow::Result<Decoded> {
-            anyhow::bail!("image decode not implemented on Linux yet")
-        }
-        pub fn decode_picture(_path: &Path, _max_side: u32) -> anyhow::Result<Decoded> {
-            anyhow::bail!("image decode not implemented on Linux yet")
-        }
+        // (the image crate's decoders, in `crate::decode`: there is no shell thumbnail to fall back to, so both ways in are one)
+        pub fn decode_full(path: &Path, max_side: u32) -> anyhow::Result<Decoded> { crate::decode::decode(path, max_side) }
+        pub fn decode_picture(path: &Path, max_side: u32) -> anyhow::Result<Decoded> { crate::decode::decode(path, max_side) }
         pub fn decode_raw_detail(
             _path: &Path,
             _max_side: u32,
