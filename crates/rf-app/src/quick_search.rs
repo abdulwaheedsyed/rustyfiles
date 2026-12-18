@@ -958,7 +958,14 @@ fn direct_file_path(query: &str) -> Option<Item> {
     let path = Path::new(&*query);
     // A popup has no current folder to resolve relative paths against. A pasted network share
     // can stall on an offline server, so only drive paths are looked up here.
+    #[cfg(windows)]
     if !path.is_absolute() || !matches!(path.components().next(), Some(std::path::Component::Prefix(p)) if matches!(p.kind(), std::path::Prefix::Disk(_))) {
+        return None;
+    }
+    // Elsewhere no path has a drive letter and a share is a mounted folder: a path is looked up unless it lies on a network mount,
+    // which the mount table tells without asking the server.
+    #[cfg(not(windows))]
+    if !path.is_absolute() || rf_win::localized::is_network(path) {
         return None;
     }
     let metadata = std::fs::metadata(path).ok()?;
