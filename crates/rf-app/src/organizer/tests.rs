@@ -1,7 +1,7 @@
 // (not `use super::*`: gpui's own `test` attribute would come with it)
-use super::{Problem, Source, blank_rule, classify, editor, from_outcome, kind_labels, make_plan, mark_undone, plural, refusal, result_title, rules_of_folder, starter_rule, was_undone};
+use super::{Problem, Source, blank_rule, classify, editor, from_outcome, kind_labels, make_plan, mark_undone, plan_facts, plural, refusal, result_title, rules_of_folder, starter_rule, was_undone};
 use rf_core::organize::store::RulesFile;
-use rf_core::organize::{Action, Condition, FileKind, ProtectedPaths};
+use rf_core::organize::{Action, Condition, FileFact, FileKind, ProtectedPaths};
 use std::path::{Path, PathBuf};
 
 /// Every user-facing Turkish text of the engine and the runner (marked `T!("...")` / `tx("...")`
@@ -62,10 +62,26 @@ fn the_starter_is_the_downloads_to_pictures_example_and_is_not_saved() {
     assert!(!r.auto && !r.subfolders && r.enabled);
     assert!(matches!(&r.conditions[..], [Condition::Kind { kinds }] if kinds == &[FileKind::Image]));
     let Action::MoveToTemplate { template } = &r.action else { panic!("{:?}", r.action) };
-    assert!(template.ends_with(r"{year}\{month}"), "{template}");
+    assert!(Path::new(template).ends_with(Path::new("{year}").join("{month}")), "{template}");
     let b = blank_rule(PathBuf::from(r"D:\x"));
     assert_eq!(b.folder, PathBuf::from(r"D:\x"));
     assert!(b.conditions.is_empty() && !b.auto);
+}
+
+/// The starter's year and month are two folders on every system. Written as `{year}\{month}`
+/// they were one name with a `\` in it on Linux, and the whole rule was refused as a bad template.
+#[test]
+fn the_starter_puts_a_picture_in_a_year_folder_in_pictures() {
+    let r = starter_rule();
+    let Action::MoveToTemplate { template } = &r.action else { panic!("{:?}", r.action) };
+    let pictures = Path::new(template).parent().and_then(Path::parent).unwrap().to_path_buf();
+    // 15 March 2025 at noon UTC: the same year and month in every time zone
+    let at = 1_742_040_000_000;
+    let fact = FileFact { path: r.folder.join("tatil.jpg"), name: "tatil.jpg".into(), size: 1, modified_ms: at, created_ms: at, kind: FileKind::Image, hidden: false, link_target: None };
+    let plan = plan_facts(&[r], &[fact], &ProtectedPaths::default());
+    let [step] = &plan.steps[..] else { panic!("{plan:#?}") };
+    let rf_core::organize::Dest::Move(d) = &step.dest else { panic!("{:?}", step.dest) };
+    assert_eq!(d.parent().and_then(Path::parent), Some(pictures.join("2025").as_path()), "{}", d.display());
 }
 
 #[test]

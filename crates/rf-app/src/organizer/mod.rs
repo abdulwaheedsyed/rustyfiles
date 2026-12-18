@@ -288,7 +288,9 @@ pub fn starter_rule() -> Rule {
         name: t!("İndirilenler: resimler Resimler klasörüne").to_string(),
         folder: dirs::download_dir().or_else(|| home().map(|h| h.join("Downloads"))).unwrap_or_default(),
         conditions: vec![Condition::Kind { kinds: vec![FileKind::Image] }],
-        action: Action::MoveToTemplate { template: pictures.join(r"{year}\{month}").to_string_lossy().into_owned() },
+        // (joined part by part, so the year and the month are two folders with the system's own separator: on Linux
+        // `{year}\{month}` was one name with a `\` in it, and the rule was refused as a bad template)
+        action: Action::MoveToTemplate { template: pictures.join("{year}").join("{month}").to_string_lossy().into_owned() },
         ..Rule::default()
     }
 }
