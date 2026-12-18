@@ -35,12 +35,16 @@ struct Ahead {
 
 static SLOT: Mutex<Option<Ahead>> = Mutex::new(None);
 
-/// Whether `path` is read ahead: a folder on a local drive letter, not inside an archive, not FTP/SFTP, not a network path.
+/// Whether `path` is read ahead: a folder on a local drive letter (on Linux, a path from the root), not inside an archive, not FTP/SFTP, not a network path.
 fn eligible(path: &Path) -> bool {
     let s = path.as_os_str().to_string_lossy();
     let b = s.as_bytes();
     let drive_letter = b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/');
-    drive_letter && !rf_win::ftp::is_ftp(path) && !rf_win::sftp::is_sftp(path) && crate::archive_view::split(path).is_none()
+    // On Linux a second launch hands its folder over too (a line over handover's socket), but as a path from the root: asking
+    // for a drive letter read nothing ahead there. A mounted share counts as a mapped drive letter does on Windows, since the
+    // view reads both the same way.
+    let local = if cfg!(windows) { drive_letter } else { b.first() == Some(&b'/') };
+    local && !rf_win::ftp::is_ftp(path) && !rf_win::sftp::is_sftp(path) && crate::archive_view::split(path).is_none()
 }
 
 /// Starts reading `path` for the window about to be made. A reading still waiting from before is stopped and let go.
@@ -72,7 +76,8 @@ pub fn start(path: &Path) {
 /// the usual way). A reading of another folder, or an old one, is stopped and let go.
 pub fn take(path: &Path) -> Option<(Receiver<Piece>, Arc<AtomicBool>)> {
     let ahead = SLOT.lock().unwrap_or_else(|e| e.into_inner()).take()?;
-    let same = rf_core::navtree::norm(&ahead.path) == rf_core::navtree::norm(path);
+    // (navtree::norm folds letter case, as Windows does; on Linux `/x/Docs` and `/x/docs` are two folders, so the paths must match)
+    let same = if cfg!(windows) { rf_core::navtree::norm(&ahead.path) == rf_core::navtree::norm(path) } else { ahead.path == path };
     if same && ahead.started.elapsed() < KEEP {
         return Some((ahead.rx, ahead.cancel));
     }
@@ -103,8 +108,16 @@ mod tests {
 
     #[test]
     fn only_plain_local_folders_are_read_ahead() {
-        assert!(eligible(Path::new(r"C:\Users")));
-        assert!(eligible(Path::new("D:/data")));
+        #[cfg(windows)]
+        {
+            assert!(eligible(Path::new(r"C:\Users")));
+            assert!(eligible(Path::new("D:/data")));
+        }
+        #[cfg(not(windows))]
+        {
+            assert!(eligible(Path::new("/home/user/Downloads")));
+            assert!(!eligible(Path::new("home/user")), "a relative path");
+        }
         assert!(!eligible(Path::new(r"\\server\share\folder")));
         assert!(!eligible(Path::new("ftp://host/folder")));
         assert!(!eligible(Path::new("sftp://user@host/folder")));
@@ -120,6 +133,12 @@ mod tests {
         }
         start(&dir);
         assert!(take(&dir.join("other")).is_none(), "another folder takes nothing, and the reading is let go");
+        #[cfg(not(windows))]
+        {
+            start(&dir);
+            let upper = std::path::PathBuf::from(dir.to_string_lossy().to_uppercase());
+            assert!(take(&upper).is_none(), "on Linux the same name in other letters is another folder");
+        }
         start(&dir);
         let (rx, cancel) = take(&dir).expect("its own folder takes it");
         assert!(take(&dir).is_none(), "taken once");
