@@ -10957,6 +10957,10 @@ fn breadcrumbs(path: &Path, real: bool) -> Vec<(String, Location)> {
             if let Some(last) = out.last_mut() {
                 let (_, loc): &mut (String, Location) = last;
                 *loc = Location::Path(acc.clone());
+            } else if !cfg!(windows) {
+                // no drive comes before it on Linux or macOS, so `/` gets a crumb of its own (without one the bar showed no root,
+                // and nothing at all at `/`)
+                out.push(("/".to_string(), Location::Path(acc.clone())));
             }
             continue;
         }
@@ -12537,6 +12541,25 @@ mod tests {
         assert_eq!(s, vec![("synology".to_string(), Location::Path(PathBuf::from(r"\\synology")))]);
         let share = breadcrumbs(Path::new(r"\\synology\series\a"), false);
         assert_eq!(share.last().map(|c| &c.1), Some(&Location::Path(PathBuf::from(r"\\synology\series\a"))));
+    }
+
+    /// On Linux and macOS `/` comes first, with nothing before it to merge into: it has a crumb of its own, and at `/` it is
+    /// the only one.
+    #[cfg(not(windows))]
+    #[test]
+    fn the_root_of_a_unix_path_has_a_crumb() {
+        let root = ("/".to_string(), Location::Path(PathBuf::from("/")));
+        for real in [false, true] {
+            assert_eq!(
+                breadcrumbs(Path::new("/home/u"), real),
+                vec![
+                    root.clone(),
+                    ("home".to_string(), Location::Path(PathBuf::from("/home"))),
+                    ("u".to_string(), Location::Path(PathBuf::from("/home/u"))),
+                ]
+            );
+            assert_eq!(breadcrumbs(Path::new("/"), real), vec![root.clone()]);
+        }
     }
 
     /// Issue 1800: an FTP folder's crumbs keep its address. Built from the path's parts, `ftp://u:pw@host/enpub` came out as
