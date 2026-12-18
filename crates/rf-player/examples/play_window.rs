@@ -1,18 +1,24 @@
 //! Deneme penceresi: `cargo run --release -p rf-player --example play_window -- <video> [--sound]`
 //! Videoyu küçük bir pencerede oynatır, bitince kapanır. Varsayılan sessizdir (NullSink).
 
+#[cfg(windows)]
 use std::time::Duration;
 
+#[cfg(windows)]
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+#[cfg(windows)]
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
     CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetClientRect, MSG, PM_REMOVE,
     PeekMessageW, PostQuitMessage, RegisterClassW, SW_SHOW, ShowWindow, TranslateMessage, WM_DESTROY, WM_QUIT, WNDCLASSW,
     WS_OVERLAPPEDWINDOW,
 };
+#[cfg(windows)]
 use windows::core::w;
 
 /// Pencerenin kendi görüntüsünü (üstünde başka pencere olsa da) 24 bit BMP olarak kaydeder (deneme için).
+#[cfg(windows)]
 fn shot(hwnd: HWND, path: &str) {
     use windows::Win32::Graphics::Gdi::*;
     use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
@@ -53,6 +59,7 @@ fn shot(hwnd: HWND, path: &str) {
     }
 }
 
+#[cfg(windows)]
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if m == WM_DESTROY {
         unsafe { PostQuitMessage(0) };
@@ -61,6 +68,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
     unsafe { DefWindowProcW(h, m, w, l) }
 }
 
+#[cfg(windows)]
 fn main() -> anyhow::Result<()> {
     let path = std::env::args().nth(1).expect("video yolu");
     let sound = std::env::args().any(|a| a == "--sound");
@@ -131,3 +139,7 @@ fn main() -> anyhow::Result<()> {
         }
     }
 }
+
+// A Win32 window with the D3D11 presenter: Windows only.
+#[cfg(not(windows))]
+fn main() {}

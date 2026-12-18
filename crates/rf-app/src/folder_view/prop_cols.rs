@@ -1206,6 +1206,8 @@ pub(super) fn plain_local_path(p: &Path) -> bool {
 }
 
 #[cfg(test)]
+// (off Windows the tests that read through `read_batch` are left out, and what only they use is unused)
+#[cfg_attr(not(windows), allow(unused_imports, dead_code))]
 mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
@@ -1215,6 +1217,8 @@ mod tests {
     use parking_lot::Mutex;
     use rf_core::propcols::{PropCache, PropCell, PropValue};
     use rf_core::{Entry, EntryKind, SortDir, SortKey, SortSpec};
+    // (the tests that read through `read_batch` are Windows only: off Windows it is a stand-in that reads nothing)
+    #[cfg(windows)]
     use rf_win::propcols::{FakeSource, ReadFail};
 
     // (not `use super::*`: that brings gpui's `test` attribute macro into scope and #[test] then loops)
@@ -1237,6 +1241,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn a_job_keeps_every_value_it_read_although_the_shared_cache_drops_entries() {
         // a cache that holds 8 files, a folder of 40: most of what is read is evicted again while the job runs
         let cache = Mutex::new(PropCache::with_cap(8));
@@ -1255,6 +1260,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn a_value_already_in_the_cache_is_used_and_not_read_again() {
         let cache = Mutex::new(PropCache::with_cap(100));
         let entries = files(6);
@@ -1271,6 +1277,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn a_file_that_ran_out_of_time_has_no_value_but_is_not_stored_as_having_none() {
         let cache = Mutex::new(PropCache::with_cap(100));
         let entries = files(5);
@@ -1290,6 +1297,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn a_job_stops_when_it_is_cancelled() {
         let cache = Mutex::new(PropCache::with_cap(100));
         let entries = files(50);

@@ -2,10 +2,13 @@
 //! private memory and handles, to catch what a closed window leaves behind.
 //! `cargo run --release -p rustdecoder --example soak_window -- <clip> <rounds>`
 
+#[cfg(windows)]
 use std::time::Duration;
 
+#[cfg(windows)]
 use rustdecoder::window::{Placement, VideoWindow, WindowOptions};
 
+#[cfg(windows)]
 fn private_and_handles() -> (f64, u32) {
     use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX};
     use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessHandleCount};
@@ -18,6 +21,7 @@ fn private_and_handles() -> (f64, u32) {
     }
 }
 
+#[cfg(windows)]
 fn main() {
     let mut a = std::env::args().skip(1);
     let clip = std::path::PathBuf::from(a.next().expect("clip"));
@@ -80,3 +84,6 @@ fn main() {
         }
     }
 }
+
+#[cfg(not(windows))]
+fn main() {}

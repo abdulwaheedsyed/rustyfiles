@@ -10,22 +10,31 @@
 //! `rustyfiles-exe.txt` beside it that names THIS program, and the DLL starts this program as the picker (`probe --pick <pipe>`): it
 //! prints the request it was given and answers what `RF_PROBE_ANSWER` says: `folder` (the folder the request starts in),
 //! `file:<path>`, or anything else for Cancel.
+#[cfg(windows)]
 use std::ffi::c_void;
 
+#[cfg(windows)]
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, IClassFactory};
+#[cfg(windows)]
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+#[cfg(windows)]
 use windows::Win32::System::SystemServices::SFGAO_FOLDER;
+#[cfg(windows)]
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+#[cfg(windows)]
 use windows::Win32::UI::Shell::*;
+#[cfg(windows)]
 use windows::core::{GUID, HRESULT, HSTRING, IUnknown, Interface, Ref, Result, implement, w};
 
 /// The app's side of the dialog's events.
+#[cfg(windows)]
 #[implement(IFileDialogEvents)]
 struct Sink {
     /// Names the OK button after what is selected, as the JetBrains runtime does.
     renames: bool,
 }
 
+#[cfg(windows)]
 impl IFileDialogEvents_Impl for Sink_Impl {
     fn OnFileOk(&self, pfd: Ref<IFileDialog>) -> Result<()> {
         let d = pfd.ok()?;
@@ -70,6 +79,7 @@ impl IFileDialogEvents_Impl for Sink_Impl {
 }
 
 /// `probe --pick <pipe>`: stands in for rustyfiles' picker window. No window: the request is printed and answered.
+#[cfg(windows)]
 fn stand_in_picker(pipe: &str) {
     use rustyfiles_dialog::proto::{Request, Response, read_msg, write_msg};
     let mut f = std::fs::OpenOptions::new().read(true).write(true).open(pipe).expect("the request's pipe");
@@ -84,6 +94,7 @@ fn stand_in_picker(pipe: &str) {
     write_msg(&mut f, &resp).expect("the answer");
 }
 
+#[cfg(windows)]
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--pick") {
@@ -153,3 +164,7 @@ fn main() -> Result<()> {
     }
     Ok(())
 }
+
+// The dialog is a Windows DLL: anywhere else there is nothing to load.
+#[cfg(not(windows))]
+fn main() {}

@@ -562,6 +562,8 @@ impl FolderView {
 }
 
 #[cfg(test)]
+// (off Windows the tests that read through `read_batch` are left out, and what only they use is unused)
+#[cfg_attr(not(windows), allow(unused_imports, dead_code))]
 mod tests {
     use std::collections::HashSet;
     use std::path::{Path, PathBuf};
@@ -570,6 +572,8 @@ mod tests {
 
     use parking_lot::Mutex;
     use rf_core::propcols::{PropCache, PropCell, PropValue};
+    // (the tests that read through `read_batch` are Windows only: off Windows it is a stand-in that reads nothing)
+    #[cfg(windows)]
     use rf_win::propcols::{BatchEnd, FakeSource, ReadFail};
 
     // (not `use super::*`: that brings gpui's `test` attribute macro into scope and #[test] then loops)
@@ -650,6 +654,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn gather_durations_sums_50_clips_without_truncation_and_warms_cache() {
         let cache = Mutex::new(PropCache::with_cap(100));
         let todo = candidates(Path::new("C:/rf-sel-dur-test-a"), 50);
@@ -678,6 +683,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn gather_durations_handles_timeout_backoff_errors_and_cancellation() {
         // Part 1: timeout invokes on_timeout without caching empty; unavailable & empty cache empty; valid clips sum.
         let cache = Mutex::new(PropCache::with_cap(100));
@@ -754,6 +760,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn gather_durations_fast_path_reads_real_file_without_touching_shell_fallback() {
         let mp4 = make_mp4(1_600); // exact 1.6s = 16_000_000 100-ns ticks (rounds to 00:00:02 per file)
         let pid = std::process::id();
@@ -789,6 +796,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn gather_durations_mixed_phase1_and_fallback_reports_progress_and_caps_shell() {
         // Part 1: Phase 1 hits warm cache and emit immediate progress before Phase 2 resolves misses.
         let cache = Mutex::new(PropCache::with_cap(100));
@@ -841,6 +849,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn gather_durations_phase1_emits_live_progress_on_large_hdd_batch() {
         let cache = Mutex::new(PropCache::with_cap(64));
         let todo = candidates(Path::new("F:/rf-sel-dur-hdd"), 15);

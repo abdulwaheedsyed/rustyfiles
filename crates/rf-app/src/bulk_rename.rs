@@ -625,6 +625,8 @@ impl Render for BulkRename {
 }
 
 #[cfg(test)]
+// (off Windows the locked-file test is left out, and what only it uses is unused)
+#[cfg_attr(not(windows), allow(unused_imports, dead_code))]
 mod tests {
     use std::path::PathBuf;
 
@@ -641,6 +643,8 @@ mod tests {
     }
 
     #[test]
+    // (a file opened with no sharing is how Windows makes the rename fail: Linux has no such lock)
+    #[cfg(windows)]
     fn run_plan_rollback_preserves_files_when_swap_step_fails() {
         use std::os::windows::fs::OpenOptionsExt;
         let dir = std::env::temp_dir().join(format!("rf-bulkrename-rollback-{}", std::process::id()));

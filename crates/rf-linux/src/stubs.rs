@@ -78,6 +78,8 @@ pub mod bench {
         pub timed_out: bool,
         pub changes: Vec<f64>,
         pub process: String,
+        #[serde(default)]
+        pub processes: u32,
         #[serde(default, skip_serializing)]
         pub pid: u32,
     }
@@ -483,6 +485,12 @@ pub mod dock {
             }
             pub fn contains(&self, x: i32, y: i32) -> bool {
                 x >= self.left && x < self.right && y >= self.top && y < self.bottom
+            }
+            pub fn width(&self) -> i32 {
+                self.right - self.left
+            }
+            pub fn height(&self) -> i32 {
+                self.bottom - self.top
             }
         }
         pub fn set_radius(_r: f32) {}

@@ -7763,6 +7763,8 @@ fn index_exclusions(p: &Palette, s: &Settings) -> AnyElement {
 }
 
 #[cfg(test)]
+// (off Windows the Dock's page test is left out, and what only it uses is unused)
+#[cfg_attr(not(windows), allow(unused_imports, dead_code))]
 mod search_tests {
     use super::{COLLECT, COLLECT_AT, Found, matching};
     use crate::settings_nav::{Cat, Sub};
@@ -7893,6 +7895,8 @@ mod search_tests {
     }
 
     #[test]
+    // (the Dock's page and its entries are Windows only)
+    #[cfg(windows)]
     fn the_dock_page_follows_the_look_page_and_the_search_finds_every_dock_setting_on_it() {
         crate::dock_page::while_turkish(|| {
             assert_eq!(crate::settings_nav::cat_of(Sub::DockGeneral), Cat::Shell, "the Dock is in Dock and shell");
@@ -7926,12 +7930,15 @@ mod search_tests {
 }
 
 #[cfg(test)]
+// (off Windows the desktop's page test is left out, and what only it uses is unused)
+#[cfg_attr(not(windows), allow(unused_imports, dead_code))]
 mod desktop_page_tests {
     use super::{COLLECT, COLLECT_AT, Found, PAGES, Page, experimental, matching, page_title};
     use crate::settings_nav::{Cat, Sub};
     use crate::settings::Settings;
     use crate::theme::Palette;
 
+    #[cfg(windows)]
     fn noted_on_the_desktop_page(s: &Settings, p: &Palette) -> Vec<Found> {
         COLLECT.with(|c| *c.borrow_mut() = Some(Vec::new()));
         COLLECT_AT.with(|a| a.set((Sub::Desktop, None)));
@@ -7940,6 +7947,8 @@ mod desktop_page_tests {
     }
 
     #[test]
+    // (the desktop's page and its entries are Windows only)
+    #[cfg(windows)]
     fn the_desktop_page_follows_the_dock_page_and_the_search_finds_every_desktop_setting_on_it() {
         crate::dock_page::while_turkish(|| {
             assert_eq!(crate::settings_nav::cat_of(Sub::Desktop), Cat::Shell, "the desktop is in Dock and shell, beside the Dock");
@@ -8342,6 +8351,8 @@ mod placement_tests {
                 assert!(fed.contains(&sub), "fn {func} marks rows for {sub}, which {page:?} does not give rows to: they would never show");
             }
         }
+        // (the Dock's sections are Windows only)
+        #[cfg(windows)]
         for sec in crate::dock_page::Section::ALL {
             assert!(sources_of(Page::Dock).contains(&sec.sub()), "{sec:?}");
         }

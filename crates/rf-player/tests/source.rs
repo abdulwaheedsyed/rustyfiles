@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+#[cfg(windows)]
 use std::time::{Duration, Instant};
 
 use rf_player::open;
@@ -27,6 +28,7 @@ fn decodes_frames_of_each_codec() {
 /// A QuickTime file whose frames are PNG pictures (red, half transparent): FilmCraft has no decoder
 /// for them, ours (Windows' PNG decoder) gives the picture with its alpha.
 #[test]
+#[cfg_attr(not(windows), ignore = "the PNG frames are decoded by Windows' WIC; elsewhere there is no decoder yet")]
 fn decodes_png_frames_of_a_mov() {
     let m = open(&data("png.mov")).unwrap();
     let fr = m.frame_at(0.5).unwrap();
@@ -53,6 +55,8 @@ fn can_open_by_extension() {
 
 /// 4 GB'lık seyrek bir dosyanın başında h264.mp4 var; açma 1 s içinde döner ve bellek 200 MB'ı aşmaz.
 #[test]
+// the file is made sparse and the memory read through Windows calls
+#[cfg(windows)]
 fn huge_file_is_not_read_whole() {
     use std::io::Write;
     use std::os::windows::io::AsRawHandle;

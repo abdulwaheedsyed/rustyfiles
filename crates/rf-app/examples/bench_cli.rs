@@ -1,8 +1,10 @@
 //! The Settings speed test without the UI: `cargo run --release -p rf-app --example bench_cli
 //! -- [quick]`. Needs target/release/rustyfiles.exe built. Prints the results as JSON.
 
+#[cfg(windows)]
 use std::sync::atomic::AtomicBool;
 
+#[cfg(windows)]
 fn main() -> anyhow::Result<()> {
     env_logger::init();
     let quick = std::env::args().any(|a| a == "quick");
@@ -43,3 +45,7 @@ fn main() -> anyhow::Result<()> {
     eprintln!("{:?}", r.machine);
     Ok(())
 }
+
+// The speed test opens Windows' file managers: there is nothing to measure elsewhere yet.
+#[cfg(not(windows))]
+fn main() {}
