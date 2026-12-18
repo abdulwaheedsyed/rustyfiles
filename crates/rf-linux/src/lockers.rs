@@ -4,7 +4,8 @@
 //! Linux lets a file be renamed or deleted while it is open, so nothing here blocks an operation:
 //! the list is what the "in use" prompt names, and what it offers to close. A folder is asked
 //! about through the files in it (the first [`MAX_FILES`] of them, a few levels deep), and through
-//! the programs working in it ([`working_in`]).
+//! the programs working in it ([`working_in`]). The folder organizer is the one that holds back:
+//! it leaves a file some program is still writing alone ([`open_for_writing`]).
 //!
 //! Only this user's programs can be seen: another user's `/proc/<pid>/fd` is not readable without
 //! administrator rights, and those processes are left out rather than guessed at.
@@ -66,6 +67,40 @@ fn holding_files(paths: &[PathBuf]) -> Vec<Locker> {
 fn holds_any(pid: u32, wanted: &HashSet<PathBuf>) -> bool {
     let Ok(fds) = std::fs::read_dir(format!("/proc/{pid}/fd")) else { return false };
     fds.flatten().any(|fd| std::fs::read_link(fd.path()).is_ok_and(|target| wanted.contains(&target)))
+}
+
+/// Which of `files` (real paths, see [`real`]) some program has open for writing. The organizer
+/// leaves such a file alone, as rf-win does when a program holds one open for writing: a move to
+/// another file system copies it, and the copy would miss what is written after. One pass over
+/// `/proc` answers for all of them. Only the descriptors of a wanted file have their access mode
+/// read (`fdinfo`'s octal `flags:`); a program that only reads the file does not count.
+pub fn open_for_writing(files: &HashSet<PathBuf>) -> HashSet<PathBuf> {
+    let mut out = HashSet::new();
+    if files.is_empty() {
+        return out;
+    }
+    for pid in pids() {
+        let Ok(fds) = std::fs::read_dir(format!("/proc/{pid}/fd")) else { continue };
+        for fd in fds.flatten() {
+            let Ok(target) = std::fs::read_link(fd.path()) else { continue };
+            if files.contains(&target) && !out.contains(&target) && writes(pid, &fd.file_name().to_string_lossy()) {
+                out.insert(target);
+            }
+        }
+    }
+    out
+}
+
+/// Whether descriptor `fd` of `pid` was opened for writing (`O_WRONLY` or `O_RDWR`).
+fn writes(pid: u32, fd: &str) -> bool {
+    let Ok(info) = std::fs::read_to_string(format!("/proc/{pid}/fdinfo/{fd}")) else { return false };
+    let flags = info.lines().find_map(|l| l.strip_prefix("flags:")).and_then(|f| u32::from_str_radix(f.trim(), 8).ok());
+    flags.is_some_and(|f| f & libc::O_ACCMODE as u32 != libc::O_RDONLY as u32)
+}
+
+/// The real path of a file, as [`open_for_writing`] compares it.
+pub fn real_path(p: &Path) -> PathBuf {
+    real(p)
 }
 
 /// The files to ask about: each file as it is, a folder's files (see the module).
@@ -241,6 +276,25 @@ mod tests {
         let by_folder = super::who_holds(&[dir.clone()]).unwrap();
         assert!(by_folder.iter().any(|l| l.pid == std::process::id()), "{by_folder:?}");
         drop(f2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A file open for writing is found; open only for reading, or closed again, it is not.
+    #[test]
+    fn a_file_open_for_writing_is_told_from_one_only_read() {
+        let dir = std::env::temp_dir().join(format!("rf-lockers-writing-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("written.txt");
+        std::fs::write(&path, b"x").unwrap();
+        let wanted: std::collections::HashSet<_> = [super::real_path(&path)].into_iter().collect();
+        assert!(super::open_for_writing(&wanted).is_empty(), "nobody has it open");
+        let reader = std::fs::File::open(&path).unwrap();
+        assert!(super::open_for_writing(&wanted).is_empty(), "a reader does not count");
+        let writer = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        assert_eq!(super::open_for_writing(&wanted), wanted);
+        drop(writer);
+        drop(reader);
+        assert!(super::open_for_writing(&wanted).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

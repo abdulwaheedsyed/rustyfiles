@@ -4255,95 +4255,6 @@ pub mod openrules {
     }
 }
 
-pub mod organize {
-    use std::path::{Path, PathBuf};
-    use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
-    use rf_core::organize::{FileFact, FileKind, ProtectedPaths, Step};
-
-    pub trait Recycler {
-        fn can_recycle(&self, path: &Path) -> bool;
-        fn bin_takes(&self, _path: &Path) -> bool { true }
-        fn recycle(&self, paths: &[PathBuf]) -> anyhow::Result<Vec<(PathBuf, PathBuf)>>;
-    }
-
-    pub const SETTLE_MS: i64 = 10_000;
-    pub const AUTO_CAP: usize = 500;
-
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum Why { Gone, NotAFile, Hidden, Partial, OutsideRoot, Link, InUse, TooYoung, NoRecycleBin, BinRefuses, Changed }
-    impl Why {
-        pub fn text(self) -> &'static str { "" }
-        // The same as rf-win's: a file in use or changed a moment ago is tried again by a later run. The result line counts
-        // these with the files left for the next run, so answering no for every reason dropped them from it.
-        pub fn retry_later(self) -> bool { matches!(self, Why::InUse | Why::TooYoung | Why::Changed) }
-    }
-
-    #[derive(Debug, Clone)]
-    pub struct Skip { pub path: PathBuf, pub why: Why }
-    #[derive(Debug, Clone)]
-    pub struct Failure { pub path: PathBuf, pub message: String }
-
-    #[derive(Debug, Clone, Default)]
-    pub struct Record {
-        pub token: u64,
-        pub moves: Vec<(PathBuf, PathBuf)>,
-        pub recycled: Vec<(PathBuf, PathBuf)>,
-        pub created_dirs: Vec<PathBuf>,
-    }
-    impl Record {
-        pub fn count(&self) -> usize { self.moves.len() + self.recycled.len() }
-    }
-
-    #[derive(Debug, Clone, Default)]
-    pub struct Report {
-        pub record: Record,
-        pub failed: Vec<Failure>,
-        pub skipped: Vec<Skip>,
-        pub deferred_by_cap: usize,
-        pub cancelled: bool,
-    }
-    impl Report {
-        pub fn retry_later(&self) -> Vec<PathBuf> { self.skipped.iter().filter(|s| s.why.retry_later()).map(|s| s.path.clone()).collect() }
-    }
-
-    #[derive(Debug, Clone)]
-    pub struct RunOptions { pub automatic: bool, pub cap: usize, pub now_ms: i64 }
-    impl RunOptions {
-        pub fn manual(now_ms: i64) -> Self { Self { automatic: false, cap: usize::MAX, now_ms } }
-        pub fn automatic(now_ms: i64) -> Self { Self { automatic: true, cap: AUTO_CAP, now_ms } }
-    }
-
-    pub struct ShellRecycler { pub tracker: Arc<crate::fileops::Tracker> }
-    impl Recycler for ShellRecycler {
-        fn can_recycle(&self, _path: &Path) -> bool { false }
-        fn recycle(&self, _paths: &[PathBuf]) -> anyhow::Result<Vec<(PathBuf, PathBuf)>> {
-            anyhow::bail!("not implemented on Linux yet")
-        }
-    }
-
-    #[derive(Debug, Clone, Copy, Default)]
-    pub struct BinSettings { pub disabled: bool, pub max_bytes: Option<u64>, pub drive_bytes: u64 }
-    pub fn bin_accepts(_s: BinSettings, _size: u64) -> bool { false }
-    pub fn bin_settings(_path: &Path) -> BinSettings { BinSettings::default() }
-    pub fn move_no_replace(from: &Path, to: &Path) -> std::io::Result<()> { crate::fileops::rename_no_replace(from, to) }
-    pub fn run(_steps: &[Step], _opts: &RunOptions, _recycler: &dyn Recycler, _progress: &dyn Fn(usize, usize, &str), _cancel: &AtomicBool) -> Report {
-        Report::default()
-    }
-
-    #[derive(Debug, Clone, Default)]
-    pub struct UndoReport { pub restored: usize, pub failed: Vec<Failure> }
-    pub fn undo_moves(_rec: &Record) -> UndoReport { UndoReport::default() }
-    pub fn redo_moves(_rec: &Record) -> UndoReport { UndoReport::default() }
-    pub fn scan(_root: &Path, _subfolders: bool, _classify: fn(&str) -> FileKind, _protected: &ProtectedPaths, _cancelled: &dyn Fn() -> bool) -> Vec<FileFact> {
-        Vec::new()
-    }
-    pub fn facts_for_names(_dir: &Path, _names: &[String], _classify: fn(&str) -> FileKind) -> Vec<FileFact> { Vec::new() }
-    pub fn facts_for_paths(_paths: &[PathBuf], _classify: fn(&str) -> FileKind) -> Vec<FileFact> { Vec::new() }
-    pub fn folder_problem(_root: &Path) -> Option<String> { None }
-    pub fn exists(p: &Path) -> bool { p.exists() }
-}
-
 pub mod osver {
     pub const SYSTEM_BACKDROP_BUILD: u32 = 22621;
     pub fn build() -> u32 { 0 }
@@ -4484,12 +4395,6 @@ pub mod recycle {
     pub struct ShellBin;
     impl ShellBin {
         pub fn new(_keys: &[String]) -> Self { Self }
-    }
-    impl crate::organize::Recycler for ShellBin {
-        fn can_recycle(&self, _path: &Path) -> bool { false }
-        fn recycle(&self, _paths: &[PathBuf]) -> anyhow::Result<Vec<(PathBuf, PathBuf)>> {
-            anyhow::bail!("trash not implemented on Linux yet")
-        }
     }
     impl rf_core::recycle_bin::BinBackend for ShellBin {
         // (exact, not lower-cased: this file system tells case variants apart, and they are

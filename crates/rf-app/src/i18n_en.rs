@@ -2284,6 +2284,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Hedefte aynı ad bulundu", "The name is already taken at the destination"),
     ("Dosya taşınamadı", "The file could not be moved"),
     ("Eski yeri başka bir dosya tutuyor", "Another file is in its old place"),
+    ("Dosya kopyalanırken değişti", "The file changed while it was being copied"),
     ("Dosya düzenleyici", "File organizer"),
     ("Dosya türleri", "File types"),
     ("Uygulama sesleri", "App volumes"),

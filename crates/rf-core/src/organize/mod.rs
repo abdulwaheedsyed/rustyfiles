@@ -4,6 +4,7 @@
 //! * [`rule`]: what a rule is, how its conditions match, the template variables.
 //! * [`plan`]: rules + facts -> a list of steps (move / rename / recycle) that never overwrite.
 //! * [`safety`]: folders that may not be watched, files that must be left alone.
+//! * [`runner`]: what running a plan reports (skips, failures, the undo record), for every platform's runner.
 //! * [`store`]: the versioned rules file.
 //! * [`summary`]: a rule said in words.
 
@@ -18,6 +19,7 @@ macro_rules! T {
 
 pub mod plan;
 pub mod rule;
+pub mod runner;
 pub mod safety;
 pub mod store;
 pub mod summary;

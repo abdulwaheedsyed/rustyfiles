@@ -13,7 +13,9 @@ fn the_texts_of_the_lower_crates_have_english_pairs() {
         (include_str!("../../../rf-core/src/organize/plan.rs"), "T!(\""),
         (include_str!("../../../rf-core/src/organize/safety.rs"), "T!(\""),
         (include_str!("../../../rf-core/src/organize/summary.rs"), "T!(\""),
+        (include_str!("../../../rf-core/src/organize/runner.rs"), "T!(\""),
         (include_str!("../../../rf-win/src/organize.rs"), "tx(\""),
+        (include_str!("../../../rf-linux/src/organize.rs"), "tx(\""),
     ];
     let have: std::collections::HashSet<&str> = crate::i18n_en::EN.iter().map(|(tr, _)| *tr).collect();
     let mut checked = 0;
@@ -106,7 +108,8 @@ fn the_plan_of_a_real_folder_uses_the_apps_kinds_and_labels() {
     let mut r = blank_rule(dir.clone());
     r.name = "tür".into();
     r.conditions = vec![Condition::Kind { kinds: vec![FileKind::Image, FileKind::Document] }];
-    r.action = Action::MoveToTemplate { template: format!(r"{}\{{kind}}", dir.display()) };
+    // (the system's own separator: `\` is one only on Windows, elsewhere it would be part of the folder's name)
+    r.action = Action::MoveToTemplate { template: format!("{}{}{{kind}}", dir.display(), std::path::MAIN_SEPARATOR) };
     let plan = make_plan(&[r], &Source::Scan { root: dir.clone(), subfolders: false }, &Default::default(), &ProtectedPaths::default(), &|| false);
     let mut dests: Vec<String> = plan
         .steps
@@ -120,7 +123,7 @@ fn the_plan_of_a_real_folder_uses_the_apps_kinds_and_labels() {
     // (the folder names are in whatever language another test has switched to; what matters is
     // that the two kinds go to two different folders and keep their names)
     assert_eq!(dests.len(), 2, "{dests:?}");
-    let split: Vec<(&str, &str)> = dests.iter().filter_map(|d| d.split_once('\\')).collect();
+    let split: Vec<(&str, &str)> = dests.iter().filter_map(|d| d.split_once(std::path::MAIN_SEPARATOR)).collect();
     assert_eq!(split.len(), 2, "{dests:?}");
     assert_ne!(split[0].0, split[1].0, "{dests:?}");
     let mut files: Vec<&str> = split.iter().map(|s| s.1).collect();

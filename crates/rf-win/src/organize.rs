@@ -34,135 +34,9 @@ fn tx(s: &'static str) -> &'static str {
     s
 }
 
-/// A file that changed more recently than this is not touched by an automatic run.
-pub const SETTLE_MS: i64 = 10_000;
-/// The most steps an automatic run does; the rest wait for the next run.
-pub const AUTO_CAP: usize = 500;
-
-/// Why a step was not done (not an error: the file stays as it is).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Why {
-    Gone,
-    NotAFile,
-    Hidden,
-    Partial,
-    OutsideRoot,
-    Link,
-    InUse,
-    /// Changed in the last [`SETTLE_MS`] (automatic runs only): tried again later.
-    TooYoung,
-    NoRecycleBin,
-    /// The drive's Recycle Bin is switched off or would not take a file this big: the shell
-    /// would ask whether to delete it for good, which a rule never does.
-    BinRefuses,
-    /// Not the file that was planned any more (a different size or time since the plan).
-    Changed,
-}
-
-impl Why {
-    pub fn text(self) -> &'static str {
-        match self {
-            Why::Gone => tx("Dosya artık yok"),
-            Why::NotAFile => tx("Dosya değil"),
-            Why::Hidden => tx("Gizli ya da sistem dosyası"),
-            Why::Partial => tx("Henüz yazılıyor (kısmi indirme)"),
-            Why::OutsideRoot => tx("İzlenen klasörün dışında"),
-            Why::Link => tx("Bağlantı (sembolik) dosya"),
-            Why::InUse => tx("Başka bir uygulama kullanıyor"),
-            Why::TooYoung => tx("Az önce değişti: biraz beklenecek"),
-            Why::NoRecycleBin => tx("Bu sürücüde Geri Dönüşüm Kutusu yok"),
-            Why::BinRefuses => tx("Geri Dönüşüm Kutusu kapalı ya da bu dosya için fazla büyük"),
-            Why::Changed => tx("Planlandıktan sonra değişti"),
-        }
-    }
-
-    /// Worth trying again after a while.
-    pub fn retry_later(self) -> bool {
-        matches!(self, Why::InUse | Why::TooYoung | Why::Changed)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Skip {
-    pub path: PathBuf,
-    pub why: Why,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Failure {
-    pub path: PathBuf,
-    pub message: String,
-}
-
-/// Everything one run did: the journal entry of the undo.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Record {
-    /// Tells this run from others in the undo stack.
-    pub token: u64,
-    /// (from, to) of every file moved or renamed, in order.
-    pub moves: Vec<(PathBuf, PathBuf)>,
-    /// (original path, path inside the Recycle Bin) of every file sent there.
-    pub recycled: Vec<(PathBuf, PathBuf)>,
-    /// Folders the run had to create, outermost first.
-    pub created_dirs: Vec<PathBuf>,
-}
-
-impl Record {
-    pub fn count(&self) -> usize {
-        self.moves.len() + self.recycled.len()
-    }
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct Report {
-    pub record: Record,
-    pub failed: Vec<Failure>,
-    pub skipped: Vec<Skip>,
-    /// Steps left for the next run because of the cap.
-    pub deferred_by_cap: usize,
-    pub cancelled: bool,
-}
-
-impl Report {
-    /// Files to look at again later (in use, changed a moment ago).
-    pub fn retry_later(&self) -> Vec<PathBuf> {
-        self.skipped.iter().filter(|s| s.why.retry_later()).map(|s| s.path.clone()).collect()
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct RunOptions {
-    /// A run started by the folder watcher (not by the user's click): files that changed a
-    /// moment ago wait.
-    pub automatic: bool,
-    /// At most this many steps; the rest are counted in [`Report::deferred_by_cap`].
-    pub cap: usize,
-    /// Now, Unix milliseconds (passed in so tests can say).
-    pub now_ms: i64,
-}
-
-impl RunOptions {
-    pub fn manual(now_ms: i64) -> Self {
-        Self { automatic: false, cap: usize::MAX, now_ms }
-    }
-    pub fn automatic(now_ms: i64) -> Self {
-        Self { automatic: true, cap: AUTO_CAP, now_ms }
-    }
-}
-
-/// Sends files to the Recycle Bin, and only there.
-pub trait Recycler {
-    /// Can this file go to a Recycle Bin? (Removable and network drives have none: the shell
-    /// would delete for good there, so those files are left alone.)
-    fn can_recycle(&self, path: &Path) -> bool;
-    /// Will the drive's bin take this very file? (It can be switched off for the drive, or the
-    /// file can be bigger than the bin: the shell would then ask whether to delete for good.)
-    fn bin_takes(&self, _path: &Path) -> bool {
-        true
-    }
-    /// Recycles the files; returns (original, path in the bin) for each that went.
-    fn recycle(&self, paths: &[PathBuf]) -> anyhow::Result<Vec<(PathBuf, PathBuf)>>;
-}
+// The types of a run's report are the same on every system and live in rf-core; the Linux runner
+// uses them too.
+pub use rf_core::organize::runner::{AUTO_CAP, BinSettings, Failure, Record, Recycler, Report, RunOptions, SETTLE_MS, Skip, UndoReport, Why, bin_accepts};
 
 /// The shell's Recycle Bin, with the progress of a Status Center job.
 pub struct ShellRecycler {
@@ -197,30 +71,6 @@ pub(crate) fn on_fixed_drive(path: &Path) -> bool {
     let root = wide(format!("{}:\\", b[0] as char));
     // DRIVE_FIXED
     unsafe { GetDriveTypeW(PCWSTR(root.as_ptr())) == 3 }
-}
-
-/// What a drive's Recycle Bin is set to take.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct BinSettings {
-    /// "Don't move files to the Recycle Bin. Remove files immediately when deleted."
-    pub disabled: bool,
-    /// The bin's maximum size in bytes, when the drive has a custom one.
-    pub max_bytes: Option<u64>,
-    /// The size of the drive (0 = unknown).
-    pub drive_bytes: u64,
-}
-
-/// Would the bin take a file of this size? When the drive has no custom maximum the shell's
-/// default is about a tenth of the drive; a bigger file is not recycled either, to be safe.
-pub fn bin_accepts(s: BinSettings, size: u64) -> bool {
-    if s.disabled {
-        return false;
-    }
-    match (s.max_bytes, s.drive_bytes) {
-        (Some(max), _) => size <= max,
-        (None, 0) => true,
-        (None, drive) => size <= drive / 10,
-    }
 }
 
 /// Reads the Recycle Bin settings of the drive `path` is on (read only: nothing is written).
@@ -564,12 +414,6 @@ fn move_into(src: &Path, dest: &Path, created: &mut Vec<PathBuf>) -> Result<Path
         }
     }
     Err(tx("Hedefte aynı ad bulundu").to_string())
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct UndoReport {
-    pub restored: usize,
-    pub failed: Vec<Failure>,
 }
 
 /// Puts the moved files back (newest first) and removes the folders the run made, when they are
