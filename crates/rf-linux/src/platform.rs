@@ -4172,7 +4172,13 @@ pub mod look {
         ) -> anyhow::Result<Decoded> {
             anyhow::bail!("RAW decode not implemented on Linux yet")
         }
-        pub fn same_raw_aspect(_a: (u32, u32), _b: (u32, u32)) -> bool { true }
+        // Pure arithmetic, the same as rf-win's: the viewer asks it whether a RAW file's full picture has the crop of its preview,
+        // and answering yes to every size would swap in a picture of another shape once RAW files decode here.
+        pub fn same_raw_aspect((w, h): (u32, u32), (nw, nh): (u32, u32)) -> bool {
+            let a = u64::from(nw) * u64::from(h);
+            let b = u64::from(w) * u64::from(nh);
+            a != 0 && b != 0 && a.abs_diff(b) <= a.max(b) / 100
+        }
     }
 
     pub mod pdf {
