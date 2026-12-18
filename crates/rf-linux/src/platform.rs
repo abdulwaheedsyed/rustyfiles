@@ -171,10 +171,21 @@ pub mod accent {
         AccentPalette { shades: [mix(base, w, 0.60), mix(base, w, 0.40), mix(base, w, 0.20), base, mix(base, 0, 0.20), mix(base, 0, 0.40), mix(base, 0, 0.60)] }
     }
 
+    /// A colour as the user writes it: "#1A2B3C", "1a2b3c", or the short "#abc". `None` for anything else. (rf-win's own:
+    /// `from_str_radix` alone takes a sign, so "+FFFFF" was read as #0FFFFF, and the short form was refused.)
     pub fn parse_hex(text: &str) -> Option<u32> {
-        let s = text.trim().trim_start_matches('#');
-        if s.len() != 6 { return None; }
-        u32::from_str_radix(s, 16).ok()
+        let t = text.trim().trim_start_matches('#');
+        if !t.chars().all(|c| c.is_ascii_hexdigit()) {
+            return None;
+        }
+        match t.len() {
+            6 => u32::from_str_radix(t, 16).ok(),
+            3 => {
+                let d: Vec<u32> = t.chars().filter_map(|c| c.to_digit(16)).collect();
+                Some((d[0] * 17) << 16 | (d[1] * 17) << 8 | d[2] * 17)
+            }
+            _ => None,
+        }
     }
 
     pub fn to_hex(color: u32) -> String { format!("#{:06X}", color & 0x00FF_FFFF) }
@@ -199,6 +210,19 @@ pub mod accent {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        /// The same colours as rf-win's test, and a sign, which is no hex digit.
+        #[test]
+        fn a_colour_is_read_as_the_user_writes_it() {
+            assert_eq!(parse_hex("#1A2B3C"), Some(0x1A2B3C));
+            assert_eq!(parse_hex("  1a2b3c "), Some(0x1A2B3C));
+            assert_eq!(parse_hex("#abc"), Some(0xAABBCC));
+            assert_eq!(parse_hex("#000000"), Some(0));
+            for bad in ["", "#", "#12345", "#1234567", "turuncu", "#GGGGGG", "12 34 56", "+FFFFF", "#+FFFFF", "-12345"] {
+                assert_eq!(parse_hex(bad), None, "{bad:?}");
+            }
+            assert_eq!(parse_hex(&to_hex(0xF7630C)), Some(0xF7630C));
+        }
 
         #[test]
         fn kde_accent_and_window_colour_are_read() {
