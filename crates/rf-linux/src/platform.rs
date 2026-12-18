@@ -4274,7 +4274,9 @@ pub mod organize {
     pub enum Why { Gone, NotAFile, Hidden, Partial, OutsideRoot, Link, InUse, TooYoung, NoRecycleBin, BinRefuses, Changed }
     impl Why {
         pub fn text(self) -> &'static str { "" }
-        pub fn retry_later(self) -> bool { false }
+        // The same as rf-win's: a file in use or changed a moment ago is tried again by a later run. The result line counts
+        // these with the files left for the next run, so answering no for every reason dropped them from it.
+        pub fn retry_later(self) -> bool { matches!(self, Why::InUse | Why::TooYoung | Why::Changed) }
     }
 
     #[derive(Debug, Clone)]
@@ -4302,7 +4304,7 @@ pub mod organize {
         pub cancelled: bool,
     }
     impl Report {
-        pub fn retry_later(&self) -> Vec<PathBuf> { Vec::new() }
+        pub fn retry_later(&self) -> Vec<PathBuf> { self.skipped.iter().filter(|s| s.why.retry_later()).map(|s| s.path.clone()).collect() }
     }
 
     #[derive(Debug, Clone)]
