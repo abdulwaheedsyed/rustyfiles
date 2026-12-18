@@ -129,7 +129,9 @@ struct DiskTree {
 impl TreeSource for DiskTree {
     fn list(&mut self, side: Side, rel: &str) -> std::io::Result<Vec<TreeItem>> {
         let root = if side == Side::Left { &self.roots.0 } else { &self.roots.1 };
-        let dir = if rel.is_empty() { root.clone() } else { root.join(rel) };
+        // `rel` is the walk's names joined by `\`, a separator only to Windows: on Linux `root.join("sub\deeper")` would be one
+        // folder of that name, never there, and every folder two levels down unreadable. (A Linux name with a `\` in it is cut there.)
+        let dir = rel.split('\\').filter(|name| !name.is_empty()).fold(root.clone(), |dir, name| dir.join(name));
         let mut items = Vec::new();
         let cancel = &self.cancel;
         rf_win::listing::list_dir(&dir, 4096, &|| cancel.load(Ordering::Relaxed), &mut |batch| {
@@ -762,5 +764,24 @@ mod disk_tree_tests {
         assert_eq!(found.outcome.links_not_entered, 1);
         assert!(found.outcome.complete(), "{:?}", found.outcome);
         assert!(!found.too_many);
+    }
+
+    /// The walk names a folder two levels down `sub\deeper`; on Linux, where `\` is no separator, the disk must still be read
+    /// there, or the difference inside is never seen.
+    #[test]
+    fn the_walk_on_disk_reads_the_folders_two_levels_down() {
+        let base = std::env::temp_dir().join(format!("rf-treecompare-deep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (l, r) = (base.join("L"), base.join("R"));
+        for (root, text) in [(&l, "x"), (&r, "xy")] {
+            std::fs::create_dir_all(root.join("sub").join("deeper")).unwrap();
+            std::fs::write(root.join("sub").join("deeper").join("a.txt"), text).unwrap();
+        }
+        let found = walk_disk((l, r), Arc::default()).expect("not cancelled");
+        let _ = std::fs::remove_dir_all(&base);
+        let mut differs: Vec<&str> = found.differs.iter().map(String::as_str).collect();
+        differs.sort();
+        assert_eq!(differs, ["sub", "sub\\deeper"]);
+        assert!(found.outcome.complete(), "{:?}", found.outcome);
     }
 }
