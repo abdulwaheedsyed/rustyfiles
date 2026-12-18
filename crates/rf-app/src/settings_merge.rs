@@ -302,13 +302,57 @@ impl Drop for FileLock {
     }
 }
 
+/// Off Windows the same lock is an exclusive lock on a small file beside the settings file (`settings.toml.lock`), with the same three
+/// seconds. Without it two saves at the same moment both read the file before either renamed, and the later rename undid the earlier
+/// change: on Linux the many-writers test below lost a writer's value on every run. std's `File::try_lock` is `flock` on Linux and
+/// macOS. The lock belongs to the open handle, so every thread and process that opens the file waits for it, and it goes when the handle
+/// closes (a crash included), so a lock file left behind never blocks a save. The file is never removed: a process that opened it just
+/// before the removal would hold a lock on a file nobody else can see.
 #[cfg(not(windows))]
-struct FileLock;
+struct FileLock(std::fs::File);
 
 #[cfg(not(windows))]
 impl FileLock {
-    fn acquire(_path: &Path) -> Option<FileLock> {
-        Some(FileLock)
+    fn acquire(path: &Path) -> Option<FileLock> {
+        use std::fs::TryLockError;
+        use std::time::{Duration, Instant};
+        let mut name = path.file_name()?.to_os_string();
+        name.push(".lock");
+        // (the first save makes the folder too; the lock file goes into it)
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let file = match std::fs::OpenOptions::new().create(true).write(true).truncate(false).open(path.with_file_name(name)) {
+            Ok(f) => f,
+            Err(e) => {
+                log::warn!("settings: the save lock cannot be opened ({e}); saving without it");
+                return None;
+            }
+        };
+        // (std has no lock with a time limit: ask again until the three seconds are up)
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Some(FileLock(file)),
+                Err(TryLockError::WouldBlock) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
+                Err(TryLockError::WouldBlock) => {
+                    log::warn!("settings: the save lock could not be had in 3 s; saving without it");
+                    return None;
+                }
+                Err(TryLockError::Error(e)) => {
+                    log::warn!("settings: the save lock cannot be taken ({e}); saving without it");
+                    return None;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+impl Drop for FileLock {
+    fn drop(&mut self) {
+        // (closing the file lets it go too; it is unlocked here by name, like the mutex above)
+        let _ = self.0.unlock();
     }
 }
 
