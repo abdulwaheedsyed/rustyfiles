@@ -58,6 +58,21 @@ pub fn process_age_ms() -> u64 {
     START.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64
 }
 
+/// Writes a script for a test to start, with its execute bits. `cp` writes it, not this process: while
+/// this process has a file open for writing, every program another test thread starts gets a copy of
+/// that handle and keeps it from its fork to its exec, and the kernel refuses to start a file that is
+/// open for writing anywhere ("Text file busy"). Nothing of `cp`'s is open once it has ended.
+#[cfg(test)]
+pub(crate) fn write_program(path: &std::path::Path, body: &str) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let draft = path.with_extension("draft");
+    std::fs::write(&draft, body).unwrap();
+    let copied = std::process::Command::new("cp").arg(&draft).arg(path).status().unwrap();
+    std::fs::remove_file(&draft).unwrap();
+    assert!(copied.success(), "cp to {}", path.display());
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

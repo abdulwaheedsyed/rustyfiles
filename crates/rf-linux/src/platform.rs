@@ -536,13 +536,16 @@ pub mod apps {
             let entry = entries_in(&[d.clone()]).into_iter().find(|e| e.id == "probe.desktop").unwrap();
             let argv = exec_argv(&entry.exec, &entry.icon, &entry.name, "").unwrap();
             spawn(&argv).unwrap();
+            // (the shell makes the file before it writes to it: wait for what it writes, not for the file)
+            let mut text = String::new();
             for _ in 0..100 {
-                if mark.exists() {
+                text = std::fs::read_to_string(&mark).unwrap_or_default();
+                if text == "hi\n" {
                     break;
                 }
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
-            assert_eq!(std::fs::read_to_string(&mark).unwrap(), "hi\n");
+            assert_eq!(text, "hi\n");
             let _ = std::fs::remove_dir_all(&d);
         }
     }
@@ -4976,10 +4979,8 @@ pub mod runcmd {
         }
 
         fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
-            use std::os::unix::fs::PermissionsExt as _;
             let p = dir.join(name);
-            std::fs::write(&p, body).unwrap();
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            crate::write_program(&p, body);
             p
         }
 
@@ -5053,12 +5054,15 @@ pub mod runcmd {
             let p = script(&d, "writer", "#!/bin/sh\nprintf %s \"$1\" > \"$2\"\n");
             let found = Found { exe: p, args: format!("hello \"{}\"", mark.display()) };
             assert!(matches!(start(&found, &d), Started::Yes));
+            // (the shell makes the file before it writes to it: wait for what it writes, not for the file)
+            let mut text = String::new();
             let mut waited = 0;
-            while !mark.exists() && waited < 5_000 {
+            while text != "hello" && waited < 5_000 {
                 std::thread::sleep(Duration::from_millis(20));
                 waited += 20;
+                text = std::fs::read_to_string(&mark).unwrap_or_default();
             }
-            assert_eq!(std::fs::read_to_string(&mark).unwrap(), "hello");
+            assert_eq!(text, "hello");
             let _ = std::fs::remove_dir_all(&d);
         }
 
@@ -5203,7 +5207,6 @@ pub mod shell {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use std::os::unix::fs::PermissionsExt;
 
         fn scratch(name: &str) -> PathBuf {
             let d = std::env::temp_dir().join(format!("rf-shell-{name}-{}", std::process::id()));
@@ -5298,15 +5301,17 @@ pub mod shell {
             std::fs::create_dir_all(&dir).unwrap();
             let mark = d.join("mark");
             let script = d.join("gnome-terminal");
-            std::fs::write(&script, format!("#!/bin/sh\nprintf \"%s|%s\\n\" \"$PWD\" \"$*\" > {}\n", mark.display())).unwrap();
-            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+            crate::write_program(&script, &format!("#!/bin/sh\nprintf \"%s|%s\\n\" \"$PWD\" \"$*\" > {}\n", mark.display()));
             let old = std::env::var_os("TERMINAL");
             // SAFETY: this test is the only one that sets TERMINAL, and it puts back what was there before it ends
             unsafe { std::env::set_var("TERMINAL", &script) };
             open_terminal(&dir).unwrap();
+            // (the shell makes the file before it writes the line: wait for the line, not for the file)
             let mut text = String::new();
             for _ in 0..200 {
-                if let Ok(t) = std::fs::read_to_string(&mark) {
+                if let Ok(t) = std::fs::read_to_string(&mark)
+                    && t.ends_with('\n')
+                {
                     text = t;
                     break;
                 }
