@@ -664,7 +664,9 @@ pub mod glass {
         pub saturation: f32,
     }
     impl LookParams {
-        pub const DEFAULT: Self = Self { frost: 0.0, tint: 0.0, refraction: 0.0, saturation: 1.0 };
+        // The shipped look, the values of rf-glass's LookParams::DEFAULT (rf-glass draws with Direct3D, so it is not built here):
+        // the settings' own defaults are these numbers, and a test keeps the two equal.
+        pub const DEFAULT: Self = Self { frost: 52.0, tint: 50.0, refraction: 67.0, saturation: 62.0 };
     }
     pub fn capture_mode() -> CaptureMode { CaptureMode::Off }
     pub fn state(_hwnd: isize) -> GlassState { GlassState::Off }
