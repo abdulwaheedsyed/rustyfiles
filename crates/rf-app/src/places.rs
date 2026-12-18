@@ -149,6 +149,14 @@ mod google_drive_mount_tests {
     }
 }
 
+/// Whether `path` is a drive's root, which the sidebar and its Folders tree never cut, rename or delete: a root with no parent
+/// (`C:\`, `\\server\share`, `/`), or the folder one of `drives` is on. On Linux every drive but the system's own is mounted on a
+/// folder (`/run/media/<user>/<label>`), which has a parent: by that test alone the tree's Delete (issue 3765) offered to put the
+/// whole drive in the trash.
+pub fn is_drive_root(path: &std::path::Path, drives: &[Drive]) -> bool {
+    path.parent().is_none() || drives.iter().any(|d| d.root.as_path() == path)
+}
+
 /// Freedesktop icon names for a drive, tried in order. Drives are locations, not folders.
 pub fn drive_icon_names(kind: DriveKind) -> &'static [&'static str] {
     match kind {

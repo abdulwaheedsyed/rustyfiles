@@ -6530,7 +6530,7 @@ impl Workspace {
         }
         let me = cx.entity().downgrade();
         let is_pinned = self.current_pins(cx).contains(&path);
-        let root = path.parent().is_none();
+        let root = crate::places::is_drive_root(&path, &self.places.read(cx).drives);
         let with = |f: fn(&mut Workspace, PathBuf, &mut Window, &mut Context<Workspace>)| {
             let (me, path) = (me.clone(), path.clone());
             move |w: &mut Window, cx: &mut App| {
@@ -6764,6 +6764,10 @@ impl Workspace {
     /// Renames a folder of the sidebar or the folder tree (its menu's Rename, issue 53): asks the new name, renames it off the
     /// interface's thread, and keeps what pointed at it (a pin, its tags, a tab inside it) pointing at it.
     fn rename_place(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        // (F2 on a drive's row in the Folders tree comes here too: a Linux drive's root is a folder with a name, still not one to change)
+        if crate::places::is_drive_root(&path, &self.places.read(cx).drives) {
+            return;
+        }
         // (a pin on a server is renamed by the server, as F2 in its list does: handed to Windows' rename, an SFTP address was taken
         // for a web page and Windows answered with its own "a file with the same name" dialog, Discord 2026-12-13)
         let remote = rf_win::ftp::is_remote(&path);

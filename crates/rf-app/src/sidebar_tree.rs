@@ -141,8 +141,8 @@ pub enum TreeEvent {
 
 /// The folder a tree Delete may take: the row's own folder, never a drive's root (the folder menu disables its
 /// Trash row there too). None for a root, so the key does nothing on one.
-fn delete_target(path: &Path) -> Option<PathBuf> {
-    path.parent().map(|_| path.to_path_buf())
+fn delete_target(path: &Path, drives: &[rf_win::Drive]) -> Option<PathBuf> {
+    (!crate::places::is_drive_root(path, drives)).then(|| path.to_path_buf())
 }
 
 enum Msg {
@@ -717,7 +717,7 @@ impl SidebarTree {
         if let Some(row) = self.model.cursor_row()
             && let Some(r) = self.model.rows().get(row)
             && r.kind == RowKind::Node
-            && let Some(path) = self.model.path_of(r.id).and_then(delete_target)
+            && let Some(path) = self.model.path_of(r.id).and_then(|p| delete_target(p, &self.places.read(cx).drives))
         {
             cx.emit(TreeEvent::Delete(path, permanent));
         }
@@ -1485,9 +1485,31 @@ mod tests {
     fn tree_delete_takes_a_folder_and_never_a_drive_root() {
         use super::delete_target;
         use std::path::Path;
-        assert_eq!(delete_target(Path::new(r"D:\joker")), Some(PathBuf::from(r"D:\joker")));
-        assert_eq!(delete_target(Path::new(r"D:\")), None);
-        assert_eq!(delete_target(Path::new(r"\\server\share\folder")), Some(PathBuf::from(r"\\server\share\folder")));
+        // (drive letters and shares are Windows' own: elsewhere `D:\` is a plain name)
+        #[cfg(windows)]
+        {
+            assert_eq!(delete_target(Path::new(r"D:\joker"), &[]), Some(PathBuf::from(r"D:\joker")));
+            assert_eq!(delete_target(Path::new(r"D:\"), &[]), None);
+            assert_eq!(delete_target(Path::new(r"\\server\share\folder"), &[]), Some(PathBuf::from(r"\\server\share\folder")));
+        }
+        assert_eq!(delete_target(Path::new("/"), &[]), None);
+        // a drive mounted on a folder (Linux: a USB stick under /run/media) is a root all the same; the folders in it are not
+        let stick = rf_win::Drive {
+            root: PathBuf::from("/run/media/u/STICK"),
+            letter: 'E',
+            label: "STICK".to_string(),
+            kind: rf_win::DriveKind::Removable,
+            total: 0,
+            free: 0,
+            fs: String::new(),
+            external: false,
+            no_media: false,
+        };
+        let drives = [stick];
+        assert_eq!(delete_target(Path::new("/run/media/u/STICK"), &drives), None);
+        assert_eq!(delete_target(Path::new("/run/media/u/STICK/"), &drives), None);
+        assert_eq!(delete_target(Path::new("/run/media/u/STICK/joker"), &drives), Some(PathBuf::from("/run/media/u/STICK/joker")));
+        assert_eq!(delete_target(Path::new("/home/u/joker"), &drives), Some(PathBuf::from("/home/u/joker")));
     }
 
     /// Issue 3186: a tab that opens on Home scrolls the sidebar back to its top once, not at every frame, and only while the tree follows.
