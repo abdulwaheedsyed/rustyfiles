@@ -90,7 +90,8 @@ pub(super) fn tag_table(store: &rf_core::tags::TagStore) -> HashMap<String, u32>
 /// (a seek and the folder's own tagged items), not a pass over every tagged file on the machine;
 /// this runs on the UI thread, before the work goes to a worker.
 pub(super) fn tag_table_in(store: &rf_core::tags::TagStore, folder: &Path) -> HashMap<String, u32> {
-    let mut prefix = folder.to_string_lossy().to_lowercase();
+    // (the store's own spelling, as `TagStore::tagged_in` makes it: on Linux `/home/u` is kept as `\home\u`)
+    let mut prefix = rf_core::navtree::norm(folder);
     if !prefix.ends_with('\\') {
         prefix.push('\\');
     }
@@ -144,8 +145,9 @@ pub(super) fn make_ranks(key: SortKey, entries: &[Entry], folders: &Folders, tag
                 .iter()
                 .enumerate()
                 .map(|(i, e)| {
-                    // the store's keys are the lower-cased path text: the same text is made here
-                    let k = folders.of(i).join(&*e.name).to_string_lossy().to_lowercase();
+                    // the store's keys are its path identity (lower case, backslashes: `navtree::norm`): the same text is made here,
+                    // or on Linux, where a path is written with `/`, no entry would ever find its tags
+                    let k = rf_core::navtree::norm(&folders.of(i).join(&*e.name));
                     tags.get(&k).copied().unwrap_or(NO_RANK)
                 })
                 .collect()
@@ -503,6 +505,23 @@ mod tests {
         // search hits: each entry has its own folder
         let each = Folders::Each(vec![Path::new(r"C:\Docs").into(), Path::new(r"D:\Elsewhere").into(), Path::new(r"C:\Docs").into(), Path::new(r"C:\Docs").into()]);
         assert_eq!(make_ranks(SortKey::Tag, &es, &each, &t), vec![1, NO_RANK, 0, NO_RANK]);
+    }
+
+    /// A path written with `/` (every path on Linux) is kept by the store in its own spelling (`\home\u\docs\report.txt`):
+    /// a sort by tag finds the tags all the same, by a folder's own table and by the whole one.
+    #[test]
+    fn items_tagged_by_a_path_written_with_slashes_sort_by_their_tags() {
+        let mut s = store();
+        s.toggle(&[PathBuf::from("/home/u/Docs/Report.txt")], 3);
+        s.toggle(&[PathBuf::from("/home/u/Docs/both.txt")], 7);
+        let folder = PathBuf::from("/home/u/Docs");
+        let es = vec![file("zeta.txt"), file("Report.txt"), file("both.txt")];
+        let own = tag_table_in(&s, &folder);
+        assert_eq!(own.len(), 2);
+        // both (blue, the user's first tag), Report (red), zeta has none
+        assert_eq!(make_ranks(SortKey::Tag, &es, &Folders::Same(folder.clone()), &own), vec![NO_RANK, 1, 0]);
+        let each = Folders::Each(vec![folder.as_path().into(); 3]);
+        assert_eq!(make_ranks(SortKey::Tag, &es, &each, &tag_table(&s)), vec![NO_RANK, 1, 0]);
     }
 
     #[test]
