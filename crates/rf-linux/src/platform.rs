@@ -5215,11 +5215,14 @@ pub mod shell {
             d
         }
 
-        /// A script that writes its arguments, one per line, and the folder it runs in to `out`.
+        /// A script that writes its arguments, one per line, and the folder it runs in to `out`. It writes
+        /// them all next to `out` and then renames that file to `out`: written line by line, `out` could be
+        /// read with only some of the lines in it.
         fn recorder(dir: &Path, out: &Path) -> PathBuf {
             let p = dir.join("recorder");
-            std::fs::write(&p, format!("#!/bin/sh\npwd > '{}'\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '{}'; done\n", out.display(), out.display())).unwrap();
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let (out, part) = (out.display(), out.with_extension("part"));
+            let part = part.display();
+            crate::write_program(&p, &format!("#!/bin/sh\n{{ pwd; for a in \"$@\"; do printf '%s\\n' \"$a\"; done; }} > '{part}' && mv '{part}' '{out}'\n"));
             p
         }
 

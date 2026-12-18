@@ -670,9 +670,7 @@ mod tests {
         let root = scratch("invoke");
         let out = root.join("out.txt");
         let script = root.join("tool.sh");
-        std::fs::write(&script, format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n", out.display())).unwrap();
-        use std::os::unix::fs::PermissionsExt as _;
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::write_program(&script, &format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n", out.display()));
         let e = Entry { exec: format!("{} --x %f", script.display()), ..entry("") };
         let file = root.join("a b.txt");
         for argv in command_lines(&e, std::slice::from_ref(&file)) {
