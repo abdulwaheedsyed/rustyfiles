@@ -4017,7 +4017,10 @@ pub mod listing {
             let Ok(de) = item else { continue };
             let name = de.file_name().to_string_lossy().into_owned();
             let link = de.file_type().map_or(false, |ft| ft.is_symlink());
-            let Ok(meta) = de.metadata().or_else(|_| std::fs::symlink_metadata(de.path())) else { continue };
+            // `DirEntry::metadata` does not follow a link on Unix, so a link to a folder was listed as a file: a link is read
+            // through to what it points at (as `stat_entry` reads it), and one that points at nothing keeps its own
+            let own = || de.metadata().or_else(|_| std::fs::symlink_metadata(de.path()));
+            let Ok(meta) = (if link { std::fs::metadata(de.path()).or_else(|_| own()) } else { own() }) else { continue };
             batch.push(entry_from(&name, &meta, link));
             total += 1;
             if batch.len() >= cap {
@@ -4037,6 +4040,33 @@ pub mod listing {
             Ok(meta) => Ok(Some(entry_from(name, &meta, link))),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(map_err(e)),
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// A link to a folder is listed as a folder, as Windows lists a folder link or a junction, and as `stat_entry`
+        /// already read it; a link to a file, or to nothing, is still listed, as a file with the link's mark.
+        #[test]
+        fn a_link_to_a_folder_is_listed_as_a_folder() {
+            let d = std::env::temp_dir().join(format!("rf-linux-listing-links-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&d);
+            std::fs::create_dir_all(d.join("real")).unwrap();
+            std::fs::write(d.join("a.txt"), b"x").unwrap();
+            std::os::unix::fs::symlink(d.join("real"), d.join("to-folder")).unwrap();
+            std::os::unix::fs::symlink(d.join("a.txt"), d.join("to-file")).unwrap();
+            std::os::unix::fs::symlink(d.join("nowhere"), d.join("broken")).unwrap();
+            let mut all = Vec::new();
+            list_dir(&d, 64, &|| false, &mut |b| all.extend(b)).unwrap();
+            let get = |n: &str| all.iter().find(|e| &*e.name == n).unwrap_or_else(|| panic!("{n} is not listed"));
+            assert!(get("real").is_dir() && !get("real").link);
+            assert!(get("to-folder").is_dir() && get("to-folder").link, "a link to a folder is a folder");
+            assert!(!get("to-file").is_dir() && get("to-file").link);
+            assert!(!get("broken").is_dir() && get("broken").link);
+            assert_eq!(stat_entry(&d, "to-folder").unwrap().unwrap().is_dir(), get("to-folder").is_dir());
+            let _ = std::fs::remove_dir_all(&d);
         }
     }
 }
