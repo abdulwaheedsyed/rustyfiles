@@ -1847,9 +1847,8 @@ pub mod fileops {
         anyhow::bail!("shell folders are not implemented on Linux yet")
     }
     pub fn new_text_file(dir: &Path, name: &str) -> anyhow::Result<PathBuf> {
-        // (the extension keeps its dot, the way `unique_name` takes it)
-        let (stem, ext) = name.rfind('.').map_or((name, ""), |i| name.split_at(i));
-        let p = unique_name(dir, stem, ext);
+        // (`name` is the bare "New text document" in the interface language: ".txt" is added here, as rf-win does)
+        let p = unique_name(dir, name, ".txt");
         std::fs::write(&p, b"")?;
         Ok(p)
     }
@@ -1941,13 +1940,18 @@ pub mod fileops {
             let _ = std::fs::remove_dir_all(&dir);
         }
 
-        /// A new text file named with an extension keeps one dot before it, and a clash numbers the stem.
+        /// rf-app passes the bare name in the interface language ("New text document"), and rf-win's
+        /// `new_text_file` adds ".txt" itself. Splitting the name at a dot instead made "New text document"
+        /// with no extension on Linux.
         #[test]
-        fn a_new_text_file_keeps_one_dot_before_its_extension() {
-            let dir = scratch("new_text_file");
-            assert_eq!(super::new_text_file(&dir, "New text document.txt").unwrap(), dir.join("New text document.txt"));
-            assert_eq!(super::new_text_file(&dir, "New text document.txt").unwrap(), dir.join("New text document (2).txt"));
-            let _ = std::fs::remove_dir_all(&dir);
+        fn a_new_text_file_gets_txt_after_the_name() {
+            let d = scratch("new_text_file");
+            let first = super::new_text_file(&d, "New text document").unwrap();
+            assert_eq!(first, d.join("New text document.txt"));
+            let second = super::new_text_file(&d, "New text document").unwrap();
+            assert_eq!(second, d.join("New text document (2).txt"));
+            assert!(first.is_file() && second.is_file());
+            let _ = std::fs::remove_dir_all(&d);
         }
     }
 }
