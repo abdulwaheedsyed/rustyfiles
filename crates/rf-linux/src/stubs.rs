@@ -1204,10 +1204,32 @@ pub mod settingscat {
         Command(String),
         Shell(String),
     }
+    // The same as rf-win's: a search row carries an entry as this one string and remembers it, and the search tells the Settings
+    // app's pages from the Control Panel's by is_classic. There is no catalogue on Linux (get_or_start has none), so only the
+    // settings search's tests reach these; as empty strings they made every entry look alike.
     impl Launch {
-        pub fn encode(&self) -> String { String::new() }
-        pub fn decode(_s: &str) -> Option<Launch> { None }
-        pub fn is_classic(&self) -> bool { false }
+        pub fn encode(&self) -> String {
+            match self {
+                Launch::Page(p) => format!("page:{p}"),
+                Launch::Control(c) => format!("cpl:{c}"),
+                Launch::Command(c) => format!("cmd:{c}"),
+                Launch::Shell(s) => format!("shell:{s}"),
+            }
+        }
+        pub fn decode(s: &str) -> Option<Launch> {
+            let (kind, rest) = s.split_once(':')?;
+            if rest.is_empty() {
+                return None;
+            }
+            Some(match kind {
+                "page" => Launch::Page(rest.to_string()),
+                "cpl" => Launch::Control(rest.to_string()),
+                "cmd" => Launch::Command(rest.to_string()),
+                "shell" => Launch::Shell(rest.to_string()),
+                _ => return None,
+            })
+        }
+        pub fn is_classic(&self) -> bool { !matches!(self, Launch::Page(_)) }
     }
     #[derive(Debug, Clone)]
     pub struct Entry {
