@@ -12523,6 +12523,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "drive crumbs and localized folder names are Windows' own")]
     fn crumbs() {
         // the names are read on a worker in the app (FolderView::warm_labels); here the same call, first
         rf_win::localized::warm(crate::nav_touch::label_paths(Path::new(r"C:\Users\demo")));
@@ -13556,6 +13557,7 @@ mod picker_single_pane_tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "WSL's paths are Windows' own")]
     fn wsl_paths_are_not_probed_for_sidebar_icons() {
         assert!(!should_probe_sidebar_path(Path::new(r"\\wsl.localhost\Ubuntu")));
         assert!(!should_probe_sidebar_path(Path::new(r"\\wsl$\Debian\home")));

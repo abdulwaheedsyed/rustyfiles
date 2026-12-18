@@ -2209,6 +2209,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "%SystemRoot% is Windows' own")]
     fn a_path_written_with_an_environment_variable_is_found() {
         let root = std::env::var("SystemRoot").unwrap();
         let found = super::direct_file_path("%systemroot%").unwrap();

@@ -337,6 +337,7 @@ fn arrived_file(e: &std::fs::DirEntry, meta: &std::fs::Metadata, since: i64) -> 
 #[cfg(test)]
 mod arrived_tests {
     #[test]
+    #[cfg_attr(not(windows), ignore = "WSL's paths are Windows' own")]
     fn the_recent_list_never_probes_a_wsl_path_on_its_own() {
         use std::path::Path;
         assert!(!super::recent_probe_allowed(Path::new(r"\\wsl.localhost\Debian\home\me\a.kmz")));
@@ -570,6 +571,7 @@ mod google_drive_tests {
     use std::path::{Path, PathBuf};
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "drive letters are Windows' own")]
     fn a_folder_on_another_drive_and_a_virtual_drive_of_any_letter_are_candidates() {
         let c = google_drive_candidates(&['C', 'D', 'P'], Some(Path::new("C:\\Users\\u")), true);
         assert!(c.contains(&PathBuf::from("D:\\Google Drive")), "{c:?}");

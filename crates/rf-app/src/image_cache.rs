@@ -1196,6 +1196,7 @@ mod tests {
     /// Native mode keeps per-folder keys for any READONLY/SYSTEM folder so `Music`, `Videos` and custom folders
     /// never share or poison the plain folder slot (`"dir"` / `"dirL"`).
     #[test]
+    #[cfg_attr(not(windows), ignore = "folder icons from desktop.ini and program icons are Windows' own")]
     fn a_customised_folder_and_a_program_have_pictures_of_their_own() {
         use rf_core::{Entry, EntryKind};
         let dir = |attrs: u32| Entry::new("klasör", EntryKind::Dir, 0, 0, 0, 0x10 | attrs);
@@ -1275,6 +1276,7 @@ mod tests {
 
     /// READONLY alone means "localized name" on `C:\Users`; only a user-chosen icon must keep the shell picture.
     #[test]
+    #[cfg_attr(not(windows), ignore = "folder icons from desktop.ini and program icons are Windows' own")]
     fn only_a_real_desktop_ini_icon_beats_the_pack() {
         use rf_core::{Entry, EntryKind};
         let root = std::env::temp_dir().join(format!("rf-icon-ini-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
@@ -1295,6 +1297,7 @@ mod tests {
     /// Built-in Windows folder type icons and OneDrive sync markers yield to the pack, while a user-chosen
     /// `shell32.dll` icon (Properties → Customize → Change Icon) or `.ico` file beats the pack.
     #[test]
+    #[cfg_attr(not(windows), ignore = "folder icons from desktop.ini and program icons are Windows' own")]
     fn windows_type_and_onedrive_icons_yield_to_pack_while_user_shell32_icons_win() {
         use rf_core::{Entry, EntryKind};
         let root = std::env::temp_dir().join(format!("rf-icon-type-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
@@ -1338,6 +1341,7 @@ mod tests {
 
     /// `IconResource=my.ico` is relative to the folder, not to the process; the pack must not replace it.
     #[test]
+    #[cfg_attr(not(windows), ignore = "folder icons from desktop.ini and program icons are Windows' own")]
     fn a_relative_desktop_ini_icon_is_real() {
         use rf_core::{Entry, EntryKind};
         let root = std::env::temp_dir().join(format!("rf-icon-relative-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
@@ -1395,6 +1399,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "folder icons from desktop.ini and program icons are Windows' own")]
     fn refreshing_rereads_a_removed_icon() {
         use rf_core::{Entry, EntryKind};
         let root = std::env::temp_dir().join(format!("rf-icon-refresh-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
@@ -1413,6 +1418,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "folder icons from desktop.ini and program icons are Windows' own")]
     fn custom_folder_icon_on_disk_respects_attributes_and_real_icons() {
         let root = std::env::temp_dir().join(format!(
             "rf-pinned-custom-icon-{}",
@@ -1444,6 +1450,7 @@ mod tests {
     /// A pin shows an icon file the user chose; Windows' own type icons, the plain folder
     /// picture and OneDrive's stamp keep the plain fallback (issue 2496).
     #[test]
+    #[cfg_attr(not(windows), ignore = "folder icons from desktop.ini and program icons are Windows' own")]
     fn a_pin_shows_the_type_icon_its_desktop_ini_names() {
         use rf_win::folder_custom::FolderIcon;
         let root = Path::new(r"D:\Users\x\Pictures");

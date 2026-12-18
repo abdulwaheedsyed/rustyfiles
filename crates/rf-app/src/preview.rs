@@ -2114,6 +2114,7 @@ mod tests {
     /// Issue 3290: a program's, a shortcut's or a `.url`'s icon is its own picture, so the pane asks for it as it asks for a photo's —
     /// at 256 px at most, Windows' largest icon — while a type whose icon is only its type's keeps the glyph.
     #[test]
+    #[cfg_attr(not(windows), ignore = "icons of .exe and .lnk files are Windows' own")]
     fn the_pane_asks_for_a_programs_and_shortcuts_own_icon_at_256_px() {
         use super::{has_picture_to_ask, pane_ask_px};
         let file = |name: &str| Entry::new(name, EntryKind::File, 0, 0, 0, 0);

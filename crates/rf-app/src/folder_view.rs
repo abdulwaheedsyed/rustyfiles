@@ -12485,6 +12485,7 @@ mod tile_tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "phone folders by shell name (::{CLSID}) are Windows' own")]
     fn shell_layout_keys_and_item_paths() {
         use super::{Location, columns_walk_continues, own_layout_key, shell_items_have_paths, tags_col_shown, typing_starts_search, up_reselect_name};
         use rf_win::shellfolder::ShellChild;
@@ -12627,6 +12628,7 @@ mod this_pc_home_tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "This PC and drive roots are Windows' own")]
     fn up_from_a_drive_root_is_a_redirect_to_home_that_ends_there() {
         let up = Location::Path(r"C:\".into()).parent().unwrap();
         assert!(this_pc_to_home(true, &up));
@@ -14513,6 +14515,7 @@ mod tagged_hit_tests {
     use rf_core::EntryKind;
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "network share paths are Windows' own")]
     fn unc_share_roots_show_the_share_without_adding_a_path_component() {
         for path in [
             r"\\server\share",
@@ -14529,6 +14532,7 @@ mod tagged_hit_tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "network share paths are Windows' own")]
     fn tagged_items_with_a_filename_keep_it() {
         for (path, name) in [(r"\\server\share\reports", "reports"), (r"D:\reports", "reports")] {
             let path = Path::new(path);

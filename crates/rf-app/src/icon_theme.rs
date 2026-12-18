@@ -916,6 +916,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "special folders are found by Windows' C:\\Users layout")]
     fn special_folders_get_their_own_icon_names_without_leaking_to_subfolders() {
         assert_eq!(special_folder_names(Path::new(r"C:\Users\x\Downloads"))[0], "folder-downloads");
         assert_eq!(special_folder_names(Path::new(r"C:\Users\x\Documents"))[0], "folder-documents");

@@ -792,6 +792,7 @@ mod tests {
     /// The engine comparison reports what each side cost: a real copy of 300 small files with
     /// our engine and with Windows' (in this process), both measured.
     #[test]
+    #[cfg_attr(not(windows), ignore = "measures Windows' own copy engine")]
     fn engine_comparison_reports_cpu_and_memory() {
         // (Windows' engine is one of the two compared)
         if rf_win::engine_guard::not_run_without_shell("engine_comparison_reports_cpu_and_memory") {

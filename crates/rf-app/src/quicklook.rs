@@ -199,6 +199,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "QuickLook and its named pipe are Windows' own")]
     fn an_override_names_classic_quicklook_at_an_absolute_path() {
         assert!(valid_override(Path::new(r"C:\Portable Apps\QUICKLOOK.EXE")));
         for path in ["", "QuickLook.exe", r"C:QuickLook.exe", r"C:\Portable\QuickLook.Next.App.exe", r"C:\Portable|Other\QuickLook.exe"] {
@@ -250,6 +251,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "QuickLook and its named pipe are Windows' own")]
     fn the_pipe_is_named_after_the_user() {
         let p = pipe().expect("the user's SID");
         assert!(p.starts_with(r"\\.\pipe\QuickLook.App.Pipe.S-1-5-"), "{p}");

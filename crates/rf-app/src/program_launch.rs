@@ -228,6 +228,7 @@ mod tests {
     /// Issue 1290: `cmd /c ... {selection}` with "a(bc).txt" was refused. The path goes to cmd in quotes now, where the parentheses
     /// and the space are plain; a path with a character cmd would still act on, even in quotes, is refused as before.
     #[test]
+    #[cfg_attr(not(windows), ignore = "cmd.exe and .bat files are Windows' own")]
     fn cmd_gets_a_path_with_parentheses_in_quotes_and_still_refuses_an_ampersand() {
         let dir = std::env::temp_dir().join(format!("rf-cmd-paren-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -258,6 +259,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "cmd.exe and .bat files are Windows' own")]
     fn batch_shortcut_receives_a_file_path_with_spaces_and_ampersand() {
         let dir = std::env::temp_dir().join(format!("rf-quick-command-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

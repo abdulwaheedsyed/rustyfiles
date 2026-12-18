@@ -6429,6 +6429,7 @@ mod wt_choice_tests {
     use rf_win::wt_profiles::Profile;
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "Windows Terminal's settings are Windows' own")]
     fn custom_starts_from_what_is_chosen() {
         let profile = |name: &str, id: &str, unique_name| Profile { name: name.into(), id: id.into(), unique_name, icon: None };
         let list = [profile("Git Bash", "{aa}", true), profile("Same", "{bb}", false)];
@@ -6451,6 +6452,7 @@ mod wt_choice_tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "Windows Terminal's settings are Windows' own")]
     fn what_custom_saves() {
         assert_eq!(wt_arguments_answer("   "), Ok(String::new()));
         assert_eq!(wt_arguments_answer(" -d {folder} "), Ok("-d {folder}".to_string()));

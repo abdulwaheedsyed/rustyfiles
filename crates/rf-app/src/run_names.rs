@@ -124,6 +124,7 @@ mod tests {
 
     /// Read-only, on the real system folders: the command prompt is a program every Windows has, and a made-up name is none.
     #[test]
+    #[cfg_attr(not(windows), ignore = "cmd.exe and services.msc are Windows' own")]
     fn the_command_prompt_is_found_and_a_made_up_name_is_not() {
         let cmd = resolve("cmd").expect("cmd.exe is in System32");
         assert!(cmd.to_string_lossy().to_lowercase().ends_with(r"\cmd.exe"));
