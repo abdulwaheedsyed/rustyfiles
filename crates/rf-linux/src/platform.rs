@@ -1825,12 +1825,14 @@ pub mod fileops {
             Err(std::io::Error::last_os_error())
         }
     }
+    /// `ext` comes with its dot (".png"), or is empty for none, as in rf-win's `unique_name`: rf-app passes
+    /// it that way, and a dot added here saved a pasted picture as "Pasted image 2026-12-08 143005..png".
     pub fn unique_name(dir: &Path, stem: &str, ext: &str) -> PathBuf {
-        let base = if ext.is_empty() { stem.to_string() } else { format!("{stem}.{ext}") };
+        let base = format!("{stem}{ext}");
         let first = dir.join(&base);
         if !first.exists() { return first; }
         for n in 2..=9999 {
-            let name = if ext.is_empty() { format!("{stem} ({n})") } else { format!("{stem} ({n}).{ext}") };
+            let name = format!("{stem} ({n}){ext}");
             let p = dir.join(name);
             if !p.exists() { return p; }
         }
@@ -1845,7 +1847,8 @@ pub mod fileops {
         anyhow::bail!("shell folders are not implemented on Linux yet")
     }
     pub fn new_text_file(dir: &Path, name: &str) -> anyhow::Result<PathBuf> {
-        let (stem, ext) = name.rsplit_once('.').unwrap_or((name, ""));
+        // (the extension keeps its dot, the way `unique_name` takes it)
+        let (stem, ext) = name.rfind('.').map_or((name, ""), |i| name.split_at(i));
         let p = unique_name(dir, stem, ext);
         std::fs::write(&p, b"")?;
         Ok(p)
@@ -1911,6 +1914,40 @@ pub mod fileops {
             assert_eq!(p.get(), (100, 100));
             p.set(40, 100);
             assert_eq!(p.get(), (40, 100));
+        }
+
+        /// A folder of its own for each test, so tests running side by side never see each other's files.
+        fn scratch(test: &str) -> std::path::PathBuf {
+            let dir = std::env::temp_dir().join(format!("rf_linux_{test}_{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            dir
+        }
+
+        /// `unique_name` takes the extension with its dot, as rf-win's does and as every caller in rf-app
+        /// passes it (".png", ".rar"); adding a dot of its own saved a pasted picture as
+        /// "Pasted image 2026-12-08 143005..png" on Linux.
+        #[test]
+        fn unique_name_takes_the_extension_with_its_dot() {
+            let dir = scratch("unique_name");
+            let first = super::unique_name(&dir, "Pasted image", ".png");
+            assert_eq!(first, dir.join("Pasted image.png"));
+            std::fs::write(&first, b"x").unwrap();
+            assert_eq!(super::unique_name(&dir, "Pasted image", ".png"), dir.join("Pasted image (2).png"));
+            let folder = super::unique_name(&dir, "New folder", "");
+            assert_eq!(folder, dir.join("New folder"));
+            std::fs::create_dir(&folder).unwrap();
+            assert_eq!(super::unique_name(&dir, "New folder", ""), dir.join("New folder (2)"));
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        /// A new text file named with an extension keeps one dot before it, and a clash numbers the stem.
+        #[test]
+        fn a_new_text_file_keeps_one_dot_before_its_extension() {
+            let dir = scratch("new_text_file");
+            assert_eq!(super::new_text_file(&dir, "New text document.txt").unwrap(), dir.join("New text document.txt"));
+            assert_eq!(super::new_text_file(&dir, "New text document.txt").unwrap(), dir.join("New text document (2).txt"));
+            let _ = std::fs::remove_dir_all(&dir);
         }
     }
 }
