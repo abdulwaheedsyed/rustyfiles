@@ -3,7 +3,8 @@
 //! only ever had the list's 256 px thumbnail, drawn stretched to the window, and an animation stood still.
 //!
 //! `animated`, `frames_of` and their bounds are rf-win's (`look/decode.rs`), which is Windows-only. Not here: the EXIF fields list
-//! (rf-win reads it with kamadak-exif, not a dependency of this crate), RAW files, SVG and design files.
+//! (rf-win reads it with kamadak-exif, not a dependency of this crate), RAW files and SVG. A design file shows the picture saved
+//! inside it, read by `crate::design` (rf-win's own source) and enlarged the way rf-win's decode does it.
 
 use std::io::Cursor;
 use std::path::Path;
@@ -75,9 +76,37 @@ fn animated(bytes: &[u8], format: image::ImageFormat, max_side: u32) -> Option<V
     (frames.len() > 1).then_some(frames)
 }
 
+/// A design file's own picture is small (CorelDRAW saves 256 px on the short side): it is shown enlarged smoothly to at least this
+/// long side, as on Windows.
+const DESIGN_SIDE: u32 = 720;
+
+/// The size a design file's picture is shown at: enlarged to `DESIGN_SIDE`, within `max_side` (rf-win's `design_size`).
+fn design_size(w: u32, h: u32, max_side: u32) -> (u32, u32) {
+    let long = w.max(h).max(1);
+    let target = DESIGN_SIDE.max(long).min(max_side);
+    let s = target as f64 / long as f64;
+    (((w as f64 * s).round() as u32).max(1), ((h as f64 * s).round() as u32).max(1))
+}
+
+/// The picture saved inside a design file (CorelDRAW, EPS, Krita and the others), or `None` when it has none.
+fn design(path: &Path, max_side: u32) -> Option<Decoded> {
+    let img = crate::design::preview(path)?;
+    let (w, h) = img.dimensions();
+    let (dw, dh) = design_size(w, h, max_side);
+    let img = if (dw, dh) == (w, h) { img } else { image::imageops::resize(&img, dw, dh, image::imageops::FilterType::CatmullRom) };
+    Some(Decoded { source: DecodedSource::Image, frames: vec![(to_bgra(&img), 0)], orientation: 1, exif: Vec::new(), width: dw, height: dh })
+}
+
 /// The picture at `path`, its longer side at most `max_side`, turned upright; `width` and `height` are its whole size once turned
 /// (an animation's are its frames', as on Windows).
 pub fn decode(path: &Path, max_side: u32) -> anyhow::Result<Decoded> {
+    // (before reading the file: a CorelDRAW file is tens of MB, its picture one small entry)
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    if crate::design::is_design_ext(&ext) {
+        if let Some(d) = design(path, max_side) {
+            return Ok(d);
+        }
+    }
     let bytes = std::fs::read(path).with_context(|| path.display().to_string())?;
     let mut reader = image::ImageReader::new(Cursor::new(&bytes[..])).with_guessed_format()?;
     reader.limits(decode_limits());
@@ -118,6 +147,28 @@ mod tests {
         let (frame, _) = &got.frames[0];
         assert_eq!((frame.width, frame.height), (100, 50));
         assert_eq!(&frame.data[..4], &[0, 0, 255, 255], "red, in BGRA");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A Krita file shows the picture saved inside it, enlarged to 720 px on its long side, or to the size asked for if smaller.
+    #[test]
+    fn a_design_file_shows_its_saved_picture() {
+        let d = scratch("design");
+        let p = d.join("art.kra");
+        let mut png = Vec::new();
+        DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(40, 30, image::Rgba([255, 0, 0, 255])))
+            .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&p).unwrap());
+        z.start_file("mergedimage.png", zip::write::SimpleFileOptions::default()).unwrap();
+        std::io::Write::write_all(&mut z, &png).unwrap();
+        z.finish().unwrap();
+        let got = decode(&p, 4096).unwrap();
+        assert_eq!((got.width, got.height), (720, 540));
+        assert_eq!(got.frames.len(), 1);
+        assert_eq!(&got.frames[0].0.data[..4], &[0, 0, 255, 255], "red, in BGRA");
+        let small = decode(&p, 100).unwrap();
+        assert_eq!((small.width, small.height), (100, 75));
         let _ = std::fs::remove_dir_all(&d);
     }
 

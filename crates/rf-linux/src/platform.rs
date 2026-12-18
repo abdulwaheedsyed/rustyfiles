@@ -849,18 +849,11 @@ pub mod datefmt {
     }
 }
 
-pub mod design {
-    use std::path::Path;
-
-    pub const EXTENSIONS: &[&str] = &[
-        "cdr", "cdrt", "ai", "eps", "epsf", "fig", "kra", "ora", "sketch", "xd", "xmind", "pdn", "pip", "pix", "procreate",
-    ];
-    pub fn is_design_ext(ext: &str) -> bool {
-        EXTENSIONS.iter().any(|e| e.eq_ignore_ascii_case(ext))
-    }
-    pub fn sniff(_ext: &str, _head: &[u8]) -> bool { false }
-    pub fn preview(_path: &Path) -> Option<image::RgbaImage> { None }
-}
+/// The pictures saved inside design files (CorelDRAW, EPS, Illustrator, Krita, OpenRaster, Sketch and the others) are read with
+/// no Windows call: the very same source as rf-win's. As a stand-in that never recognised one, a CorelDRAW file opened as hex in
+/// DirectLook on Linux and showed no picture in the preview pane.
+#[path = "../../rf-win/src/design.rs"]
+pub mod design;
 
 pub mod dialogs {
     use std::path::{Path, PathBuf};
