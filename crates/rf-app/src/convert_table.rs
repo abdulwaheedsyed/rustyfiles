@@ -74,7 +74,7 @@ pub fn convert_file(source: &Path, format: TableFormat, options: &TableOptions, 
     use std::process::{Command, Stdio};
     #[cfg(windows)]
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let mut cmd = Command::new(std::env::current_exe()?);
+    let mut cmd = Command::new(crate::own_program()?);
     cmd.arg(ARG).arg(source).arg(format.ext());
     if options.semicolon {
         cmd.arg("--semicolon");

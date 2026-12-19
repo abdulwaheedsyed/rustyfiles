@@ -93,7 +93,7 @@ pub fn sync_explorer_catch(on: bool) {
         return;
     }
     rf_win::explorer_catch::set(on, |c| {
-        if let Ok(exe) = std::env::current_exe() {
+        if let Ok(exe) = crate::own_program() {
             if let Err(e) = std::process::Command::new(exe).args(rf_win::explorer_catch::args_for(&c)).spawn() {
                 log::warn!("explorer catch: {e}");
             }

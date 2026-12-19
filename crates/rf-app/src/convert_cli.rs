@@ -188,7 +188,7 @@ pub fn menu_picture(source: &Path, format: PictureFormat, options: &PictureOptio
     #[cfg(windows)]
     use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
-    let mut cmd = Command::new(std::env::current_exe()?);
+    let mut cmd = Command::new(crate::own_program()?);
     cmd.arg(HEIF_WORKER_ARG)
         .arg(source)
         .arg(format.ext())

@@ -803,9 +803,7 @@ const AFTER_EXIT_ENV: &str = "RUSTYFILES_AFTER_EXIT";
 /// DirectLook back as the settings say. WHY (after a morning where the dock came up empty): there was no way to start everything afresh short of ending the processes by
 /// hand. Ctrl+Alt+Shift+R and the command palette.
 pub(crate) fn restart(cx: &mut App) {
-    let Ok(me) = std::env::current_exe() else { return };
-    #[cfg(not(windows))]
-    let me = replaced_program(&me).unwrap_or(me);
+    let Ok(me) = own_program() else { return };
     let pid = std::process::id().to_string();
     std::thread::spawn(move || {
         rf_win::single_instance::send_to(&look::ipc::app_name(), &look::ipc::Msg::Quit.encode());
@@ -857,7 +855,25 @@ fn wait_for_the_old_one() {
     }
 }
 
-/// The file a restart starts when this program's own was replaced while it ran, else `None`. WHY: Linux names a running program whose
+/// This program's own file, to start it again: Restart, and the helper processes that do one job each (the HEIF, table, audio and
+/// video converters). On Windows `current_exe` as it is. WHY: on Linux, once a reinstall has moved a new file over the running one,
+/// `current_exe` gives "<path> (deleted)", and every start from that name failed with "No such file or directory". The file now at
+/// the path is started instead ([`replaced_program`]). A helper then runs the new version's code for this older process; before, it
+/// did not start at all.
+pub(crate) fn own_program() -> std::io::Result<std::path::PathBuf> {
+    std::env::current_exe().map(program_to_start)
+}
+
+/// What [`own_program`] starts for `exe`, the name `current_exe` gave.
+fn program_to_start(exe: std::path::PathBuf) -> std::path::PathBuf {
+    #[cfg(not(windows))]
+    if let Some(new) = replaced_program(&exe) {
+        return new;
+    }
+    exe
+}
+
+/// The file to start when this program's own was replaced while it ran, else `None`. WHY: Linux names a running program whose
 /// file was replaced (a reinstall moves a new file over it) "<path> (deleted)", and `current_exe` passes that name on. No file has it,
 /// so Restart started nothing and only quit. The file now at the path is the one meant: the version just installed.
 #[cfg(not(windows))]
@@ -887,6 +903,70 @@ mod restart_tests {
         std::fs::write(&odd, b"").unwrap();
         std::fs::write(dir.join("odd"), b"").unwrap();
         assert_eq!(replaced_program(&odd), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The case itself, on a real process: a copy of `sh` runs, a new copy is moved over its file, and Linux names the running one
+    /// "<path> (deleted)", which nothing starts from. `program_to_start` gives the plain path, and the new file starts from it.
+    /// WHY `sh` and not `sleep`: Ubuntu's Rust coreutils is one program that picks the tool by its own file name (not by argv[0]),
+    /// so a copy named "rustyfiles" ends at once; the shell waits on its own `read`. Skipped where there is no `sh`, the temporary
+    /// folder may not run programs, or a copy named "rustyfiles" is no shell (a multicall program such as BusyBox).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_program_replaced_while_it_runs_starts_the_new_file() {
+        use super::program_to_start;
+        use std::path::Path;
+        use std::process::{Child, Command, Stdio};
+        // (a file just written can be busy for a moment while another test's process starts: ETXTBSY, so a few tries)
+        fn start(program: &Path, script: &str) -> std::io::Result<Child> {
+            let spawn = || Command::new(program).arg("-c").arg(script).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+            for _ in 0..20 {
+                match spawn() {
+                    Err(e) if e.raw_os_error() == Some(26) => std::thread::sleep(std::time::Duration::from_millis(20)),
+                    r => return r,
+                }
+            }
+            spawn()
+        }
+        let Some(sh) = ["/usr/bin/sh", "/bin/sh"].into_iter().map(Path::new).find(|p| p.is_file()) else { return };
+        let dir = std::env::temp_dir().join(format!("rf-replaced-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // (the kernel gives the real path: no link in the temporary folder's name may differ from it)
+        let dir = std::fs::canonicalize(&dir).unwrap();
+        let program = dir.join("rustyfiles");
+        std::fs::copy(sh, &program).unwrap();
+        // (one start first: does a copy under this name run as a shell here at all?)
+        if !start(&program, "exit 0").and_then(|mut c| c.wait()).is_ok_and(|s| s.success()) {
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        // (waits on its `read` until its stdin, which `running` holds, is closed)
+        let mut running = start(&program, "read line").unwrap();
+        // a reinstall: the new file is written beside the old one and moved over it
+        let part = dir.join("rustyfiles.part");
+        std::fs::copy(sh, &part).unwrap();
+        std::fs::rename(&part, &program).unwrap();
+        let named = match std::fs::read_link(format!("/proc/{}/exe", running.id())) {
+            Ok(named) => named,
+            // (it ended by itself before it could be looked at: nothing to see here)
+            Err(_) if running.try_wait().unwrap().is_some() => {
+                let _ = std::fs::remove_dir_all(&dir);
+                return;
+            }
+            Err(e) => panic!("the running copy's name: {e}"),
+        };
+        assert_eq!(named, dir.join("rustyfiles (deleted)"));
+        assert_eq!(start(&named, "exit 0").map(|_| ()).unwrap_err().kind(), std::io::ErrorKind::NotFound);
+        assert_eq!(program_to_start(named.clone()), program);
+        assert!(start(&program, "exit 0").unwrap().wait().unwrap().success());
+        // a program that was not replaced starts from its own name
+        assert_eq!(program_to_start(program.clone()), program);
+        // removed and not put back (uninstalled): the name is kept, and the start fails as before
+        std::fs::remove_file(&program).unwrap();
+        assert_eq!(program_to_start(named.clone()), named);
+        let _ = running.kill();
+        let _ = running.wait();
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -1956,7 +2036,7 @@ fn restart_host_after_run() {
         log::warn!("shell host: ending with code {EXIT_RESTART} so that the guard starts it again");
         std::process::exit(EXIT_RESTART);
     }
-    let Ok(me) = std::env::current_exe() else { return };
+    let Ok(me) = own_program() else { return };
     let pid = std::process::id().to_string();
     match std::process::Command::new(&me).arg("--shell").env(AFTER_EXIT_ENV, &pid).current_dir(std::env::temp_dir()).spawn() {
         Ok(_) => log::warn!("shell host: a new host was started to follow this one"),

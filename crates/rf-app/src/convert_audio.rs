@@ -167,7 +167,7 @@ pub fn convert_one(source: &Path, format: AudioFormat, options: &AudioOptions, c
     // (a test names the built rustyfiles.exe: its own exe is the test harness)
     let exe = match HELPER_EXE.get() {
         Some(p) => p.clone(),
-        None => std::env::current_exe()?,
+        None => crate::own_program()?,
     };
     let mut cmd = Command::new(exe);
     cmd.arg(ARG)

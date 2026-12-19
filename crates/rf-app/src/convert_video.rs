@@ -79,7 +79,7 @@ fn run_helper(job: &VideoJob, cancel: &AtomicBool, progress: &dyn Fn(u32)) -> an
     use std::os::windows::process::CommandExt;
     #[cfg(windows)]
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let exe = std::env::current_exe()?;
+    let exe = crate::own_program()?;
     let mut cmd = Command::new(exe);
     cmd.arg(crate::convert_video_helper::ARG)
         .args(job.to_args())
