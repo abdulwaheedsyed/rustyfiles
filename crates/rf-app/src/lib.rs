@@ -804,6 +804,8 @@ const AFTER_EXIT_ENV: &str = "RUSTYFILES_AFTER_EXIT";
 /// hand. Ctrl+Alt+Shift+R and the command palette.
 pub(crate) fn restart(cx: &mut App) {
     let Ok(me) = std::env::current_exe() else { return };
+    #[cfg(not(windows))]
+    let me = replaced_program(&me).unwrap_or(me);
     let pid = std::process::id().to_string();
     std::thread::spawn(move || {
         rf_win::single_instance::send_to(&look::ipc::app_name(), &look::ipc::Msg::Quit.encode());
@@ -852,6 +854,40 @@ fn wait_for_the_old_one() {
         while std::os::unix::process::parent_id() == pid && std::time::Instant::now() < until {
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
+    }
+}
+
+/// The file a restart starts when this program's own was replaced while it ran, else `None`. WHY: Linux names a running program whose
+/// file was replaced (a reinstall moves a new file over it) "<path> (deleted)", and `current_exe` passes that name on. No file has it,
+/// so Restart started nothing and only quit. The file now at the path is the one meant: the version just installed.
+#[cfg(not(windows))]
+fn replaced_program(exe: &std::path::Path) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::path::Path::new(std::ffi::OsStr::from_bytes(exe.as_os_str().as_bytes().strip_suffix(b" (deleted)")?));
+    (!exe.exists() && path.is_file()).then(|| path.to_path_buf())
+}
+
+#[cfg(all(test, not(windows)))]
+mod restart_tests {
+    use super::replaced_program;
+
+    #[test]
+    fn a_replaced_program_restarts_from_the_new_file() {
+        let dir = std::env::temp_dir().join(format!("rf-restart-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("rustyfiles");
+        std::fs::write(&file, b"").unwrap();
+        assert_eq!(replaced_program(&dir.join("rustyfiles (deleted)")), Some(file.clone()));
+        // a program that was not replaced starts from its own name
+        assert_eq!(replaced_program(&file), None);
+        // removed and not put back (uninstalled): nothing to start
+        assert_eq!(replaced_program(&dir.join("gone (deleted)")), None);
+        // a file that really has that name is not touched
+        let odd = dir.join("odd (deleted)");
+        std::fs::write(&odd, b"").unwrap();
+        std::fs::write(dir.join("odd"), b"").unwrap();
+        assert_eq!(replaced_program(&odd), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
