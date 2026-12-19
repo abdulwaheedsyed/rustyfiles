@@ -843,10 +843,15 @@ fn wait_for_the_old_one() {
             }
         }
     }
+    // As on Windows, until the old one has ended: it started this one, so it is this one's parent until then. WHY: a fixed 400 ms was
+    // too short. The old one still answered on its socket, took this start as a second launch's and quit with it, and Restart left
+    // no rustyfiles running on Linux. Not by its /proc entry: an ended process keeps that until its own parent collects it.
     #[cfg(not(windows))]
     {
-        let _ = pid;
-        std::thread::sleep(std::time::Duration::from_millis(400));
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while std::os::unix::process::parent_id() == pid && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
     }
 }
 
