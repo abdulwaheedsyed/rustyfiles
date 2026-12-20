@@ -174,8 +174,16 @@ pub fn send(msg: Msg, start: bool) {
         }
         // (DirectLook leaves with this process when nothing else needs it, a crash included: see `app::watch_parent`)
         cmd.args([PARENT_ARG, &std::process::id().to_string()]);
-        if let Err(e) = cmd.spawn() {
-            log::warn!("directlook başlatılamadı: {e}");
+        match cmd.spawn() {
+            // (on Linux a DirectLook that ends before this process, as after Settings turns it off, stays a zombie of it until it is
+            // waited for: this thread has nothing else to do, so it waits. Windows keeps no such entry.)
+            #[cfg(unix)]
+            Ok(mut child) => {
+                let _ = child.wait();
+            }
+            #[cfg(not(unix))]
+            Ok(_) => {}
+            Err(e) => log::warn!("directlook başlatılamadı: {e}"),
         }
     });
 }
