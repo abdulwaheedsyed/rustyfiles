@@ -5396,9 +5396,53 @@ pub mod single_instance {
             assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), "second");
             crate::handover::unbind(&app);
         }
+
+        /// DirectLook waits on this for the rustyfiles that started it (`look::app::watch_parent`): it lasts until the process has
+        /// ended, and one that ended but was not collected yet (a zombie, as rustyfiles is to its own parent for a moment) has ended.
+        #[test]
+        fn waiting_for_a_process_lasts_until_it_ends() {
+            // (timed from before the start, so the wait can only look longer than the sleep)
+            let started = std::time::Instant::now();
+            let Ok(mut child) = std::process::Command::new("sleep").arg("0.3").spawn() else { return };
+            let pid = child.id();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(wait_for_process(pid));
+            });
+            let waited = rx.recv_timeout(Duration::from_secs(5));
+            let took = started.elapsed();
+            // (collected only now: until here it was a zombie)
+            let _ = child.wait();
+            assert_eq!(waited, Ok(true), "did not wait for the process, or was not back 5 s after it ended");
+            assert!(took >= Duration::from_millis(250), "back after {took:?}, before the process ended");
+            // no process has this number (it is above any pid_max): nothing to wait for
+            assert!(!wait_for_process(i32::MAX as u32));
+        }
     }
 
-    pub fn wait_for_process(_pid: u32) -> bool { false }
+    /// Blocks until the process `pid` has ended. `false` at once when it cannot be opened (already gone, or not ours to wait for).
+    /// WHY: the stand-in answered `false` at once, so DirectLook took the rustyfiles that started it for ended and left a moment
+    /// after it started (`look::app::watch_parent`): the one started at launch never stayed, and every first Space started it
+    /// cold. A pidfd turns readable when the process ends, a zombie included, which `/proc` and `kill(pid, 0)` cannot tell apart.
+    /// A kernel without pidfds (before 5.3) answers `false` at once, as the stand-in did.
+    pub fn wait_for_process(pid: u32) -> bool {
+        let Ok(pid) = libc::pid_t::try_from(pid) else { return false };
+        if pid <= 0 {
+            return false;
+        }
+        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
+        if fd < 0 {
+            return false;
+        }
+        let fd = fd as libc::c_int;
+        let mut ended = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+        // (a signal to this thread ends the wait early: wait again)
+        while unsafe { libc::poll(&mut ended, 1, -1) } < 0
+            && std::io::Error::last_os_error().raw_os_error() == Some(libc::EINTR)
+        {}
+        unsafe { libc::close(fd) };
+        true
+    }
 }
 
 pub mod sta {
